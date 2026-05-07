@@ -44,25 +44,60 @@ def execute(
     *,
     timeout_s: float = 5.0,
 ) -> QueryResult:
-    """Run ``sql`` against the SQLite database at ``db_path`` (read-only)."""
+    """Run ``sql`` against the SQLite database at ``db_path`` (read-only).
+
+    Execution happens on a worker thread; a ``threading.Timer`` arms
+    ``connection.interrupt()`` after ``timeout_s`` seconds, which causes
+    DuckDB to abort the query and raise ``duckdb.InterruptException``.
+    """
+    import concurrent.futures
+    import threading
+
     t0 = time.perf_counter()
     rows: tuple[tuple[Any, ...], ...] = ()
     columns: tuple[str, ...] = ()
     error: str | None = None
+    timed_out = False
 
     con = duckdb.connect()
     try:
         con.execute("LOAD sqlite")
         con.execute(f"ATTACH '{Path(db_path).as_posix()}' AS db (TYPE sqlite, READ_ONLY)")
         con.execute("USE db")
-        try:
+
+        def _run() -> tuple[tuple[tuple[Any, ...], ...], tuple[str, ...]]:
             cursor = con.execute(sql)
-            rows = tuple(tuple(r) for r in cursor.fetchall())
-            columns = tuple(d[0] for d in (cursor.description or ()))
-        except duckdb.Error as exc:
-            error = str(exc)
+            fetched = tuple(tuple(r) for r in cursor.fetchall())
+            cols = tuple(d[0] for d in (cursor.description or ()))
+            return fetched, cols
+
+        watchdog = threading.Timer(timeout_s, con.interrupt)
+        watchdog.daemon = True
+        watchdog.start()
+        try:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(_run)
+                try:
+                    rows, columns = future.result(timeout=timeout_s + 1.0)
+                except concurrent.futures.TimeoutError:
+                    # Watchdog should have fired already; this is a belt-and-suspenders fallback.
+                    con.interrupt()
+                    timed_out = True
+                    error = "timeout"
+        finally:
+            watchdog.cancel()
+
+    except duckdb.InterruptException:
+        timed_out = True
+        error = "timeout"
+    except duckdb.Error as exc:
+        error = str(exc)
     finally:
-        con.close()
+        # An inner future.result() may have re-raised duckdb errors.
+        try:
+            con.close()
+        except duckdb.Error:
+            pass
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return QueryResult(
@@ -71,4 +106,5 @@ def execute(
         row_count=len(rows),
         elapsed_ms=elapsed_ms,
         error=error,
+        timed_out=timed_out,
     )

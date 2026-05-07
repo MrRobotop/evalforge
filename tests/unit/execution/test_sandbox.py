@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import time
 from pathlib import Path
 
 import pytest
@@ -60,3 +61,20 @@ def test_write_attempt_against_readonly_attach_returns_error(tiny_db: Path) -> N
     # The exact phrasing depends on DuckDB version; we just assert the
     # result reports an error and produces no rows.
     assert result.rows == ()
+
+
+@pytest.mark.fast
+def test_long_running_query_is_interrupted_on_timeout(tiny_db: Path) -> None:
+    # range(10**10) is intentionally large so the query cannot finish before
+    # the watchdog fires. The exact runtime without an interrupt is several
+    # seconds; with timeout_s=0.05 the test should complete in < 1s.
+    sql = "SELECT count(*) FROM range(0, 10000000000)"
+    t0 = time.perf_counter()
+    result = execute(tiny_db, sql, timeout_s=0.05)
+    elapsed_s = time.perf_counter() - t0
+
+    assert result.timed_out is True
+    assert result.error == "timeout"
+    assert result.rows == ()
+    # Generous upper bound: the watchdog should fire well within 1s.
+    assert elapsed_s < 1.0
