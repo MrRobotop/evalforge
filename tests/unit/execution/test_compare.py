@@ -116,3 +116,60 @@ def test_different_row_count_not_equivalent() -> None:
 
     assert report.equivalent is False
     assert "row count" in (report.reason or "")
+
+
+@pytest.mark.fast
+def test_none_equals_none_in_cells() -> None:
+    pred = _make(((1, None),), ("id", "name"))
+    gold = _make(((1, None),), ("id", "name"))
+
+    assert results_equivalent(pred, gold, gold_sql="SELECT id, name FROM x").equivalent
+
+
+@pytest.mark.fast
+def test_none_vs_zero_not_equivalent() -> None:
+    pred = _make(((None,),), ("v",))
+    gold = _make(((0,),), ("v",))
+
+    assert not results_equivalent(pred, gold, gold_sql="SELECT v FROM x").equivalent
+
+
+@pytest.mark.fast
+def test_floats_within_default_rel_tol_equivalent() -> None:
+    pred = _make(((1.0000001,),), ("v",))
+    gold = _make(((1.0,),), ("v",))
+
+    assert results_equivalent(pred, gold, gold_sql="SELECT v FROM x").equivalent
+
+
+@pytest.mark.fast
+def test_floats_outside_rel_tol_not_equivalent() -> None:
+    pred = _make(((1.01,),), ("v",))
+    gold = _make(((1.0,),), ("v",))
+
+    assert not results_equivalent(pred, gold, gold_sql="SELECT v FROM x").equivalent
+
+
+@pytest.mark.fast
+def test_nan_never_equal_to_nan() -> None:
+    nan = float("nan")
+    pred = _make(((nan,),), ("v",))
+    gold = _make(((nan,),), ("v",))
+
+    assert not results_equivalent(pred, gold, gold_sql="SELECT v FROM x").equivalent
+
+
+@pytest.mark.fast
+def test_bool_true_does_not_equal_int_one() -> None:
+    pred = _make(((True,),), ("v",))
+    gold = _make(((1,),), ("v",))
+
+    assert not results_equivalent(pred, gold, gold_sql="SELECT v FROM x").equivalent
+
+
+@pytest.mark.fast
+def test_bool_true_equals_bool_true() -> None:
+    pred = _make(((True,),), ("v",))
+    gold = _make(((True,),), ("v",))
+
+    assert results_equivalent(pred, gold, gold_sql="SELECT v FROM x").equivalent

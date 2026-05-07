@@ -34,7 +34,9 @@ the following hold:
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+from decimal import Decimal
 
 from evalforge.execution.sandbox import QueryResult
 
@@ -43,6 +45,42 @@ from evalforge.execution.sandbox import QueryResult
 class EquivalenceReport:
     equivalent: bool
     reason: str | None = None
+
+
+def _cells_equal(
+    a: object,
+    b: object,
+    *,
+    float_rel_tol: float,
+    float_abs_tol: float,
+    case_sensitive_strings: bool,
+) -> bool:
+    if a is None and b is None:
+        return True
+    if a is None or b is None:
+        return False
+
+    a_is_bool = isinstance(a, bool)
+    b_is_bool = isinstance(b, bool)
+    if a_is_bool or b_is_bool:
+        # bool only equals bool, never int.
+        return a_is_bool and b_is_bool and a is b
+
+    if isinstance(a, (int, float, Decimal)) and isinstance(b, (int, float, Decimal)):
+        try:
+            return math.isclose(float(a), float(b), rel_tol=float_rel_tol, abs_tol=float_abs_tol)
+        except (TypeError, ValueError):
+            return False
+
+    if isinstance(a, str) and isinstance(b, str):
+        if case_sensitive_strings:
+            return a == b
+        return a.casefold() == b.casefold()
+
+    if type(a) is not type(b):
+        return False
+
+    return a == b
 
 
 def results_equivalent(
@@ -90,6 +128,22 @@ def results_equivalent(
             reason=f"row count differs: {len(predicted.rows)} vs {len(gold.rows)}",
         )
 
-    if predicted.rows == gold.rows:
-        return EquivalenceReport(equivalent=True)
-    return EquivalenceReport(equivalent=False, reason="row contents differ")
+    for row_idx, (pr, gr) in enumerate(zip(predicted.rows, gold.rows, strict=True)):
+        if len(pr) != len(gr):
+            return EquivalenceReport(
+                equivalent=False,
+                reason=f"row[{row_idx}] cell count differs: {len(pr)} vs {len(gr)}",
+            )
+        for col_idx, (pc, gc) in enumerate(zip(pr, gr, strict=True)):
+            if not _cells_equal(
+                pc,
+                gc,
+                float_rel_tol=float_rel_tol,
+                float_abs_tol=float_abs_tol,
+                case_sensitive_strings=case_sensitive_strings,
+            ):
+                return EquivalenceReport(
+                    equivalent=False,
+                    reason=f"row[{row_idx}].col[{col_idx}] differs: {pc!r} vs {gc!r}",
+                )
+    return EquivalenceReport(equivalent=True)
