@@ -46,20 +46,29 @@ def execute(
 ) -> QueryResult:
     """Run ``sql`` against the SQLite database at ``db_path`` (read-only)."""
     t0 = time.perf_counter()
+    rows: tuple[tuple[Any, ...], ...] = ()
+    columns: tuple[str, ...] = ()
+    error: str | None = None
+
     con = duckdb.connect()
     try:
         con.execute("LOAD sqlite")
         con.execute(f"ATTACH '{Path(db_path).as_posix()}' AS db (TYPE sqlite, READ_ONLY)")
         con.execute("USE db")
-        cursor = con.execute(sql)
-        rows = tuple(tuple(r) for r in cursor.fetchall())
-        columns = tuple(d[0] for d in (cursor.description or ()))
+        try:
+            cursor = con.execute(sql)
+            rows = tuple(tuple(r) for r in cursor.fetchall())
+            columns = tuple(d[0] for d in (cursor.description or ()))
+        except duckdb.Error as exc:
+            error = str(exc)
     finally:
         con.close()
+
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return QueryResult(
         rows=rows,
         columns=columns,
         row_count=len(rows),
         elapsed_ms=elapsed_ms,
+        error=error,
     )
