@@ -100,3 +100,30 @@ class SchemaIntrospector:
             rows = list(con.execute(sql))
         # PRAGMA returns: id, seq, table, from, to, on_update, on_delete, match
         return [(row[3], row[2], row[4]) for row in rows]
+
+    def create_table_ddl(self) -> str:
+        """Render every user table as ``CREATE TABLE ...;`` text.
+
+        Tables are alphabetical by name; columns appear in declared order;
+        identifiers are double-quoted; foreign keys are emitted as
+        table-level constraints. Output ends with a single trailing newline.
+        """
+        chunks: list[str] = []
+        for table in self.list_tables():
+            cols = self.list_columns(table)
+            fks = self.list_foreign_keys(table)
+            lines: list[str] = []
+            for col in cols:
+                line = f'    "{col.name}" {col.type}'
+                if not col.nullable:
+                    line += " NOT NULL"
+                if col.primary_key:
+                    line += " PRIMARY KEY"
+                lines.append(line)
+            for from_col, ref_table, ref_col in fks:
+                lines.append(
+                    f'    FOREIGN KEY ("{from_col}") REFERENCES "{ref_table}" ("{ref_col}")'
+                )
+            body = ",\n".join(lines)
+            chunks.append(f'CREATE TABLE "{table}" (\n{body}\n);')
+        return "\n\n".join(chunks) + "\n"

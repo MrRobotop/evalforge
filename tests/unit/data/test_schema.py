@@ -126,3 +126,51 @@ def test_introspector_lists_foreign_keys_for_orders() -> None:
 def test_introspector_no_foreign_keys_on_users() -> None:
     insp = SchemaIntrospector(FIXTURE_DB)
     assert insp.list_foreign_keys("users") == []
+
+
+@pytest.mark.fast
+def test_create_table_ddl_is_stable_across_calls() -> None:
+    insp = SchemaIntrospector(FIXTURE_DB)
+    a = insp.create_table_ddl()
+    b = insp.create_table_ddl()
+    assert a == b
+
+
+@pytest.mark.fast
+def test_create_table_ddl_lists_tables_alphabetically() -> None:
+    ddl = SchemaIntrospector(FIXTURE_DB).create_table_ddl()
+    # The three CREATE TABLE statements must appear in alphabetical order.
+    pos_orders = ddl.index('CREATE TABLE "orders"')
+    pos_products = ddl.index('CREATE TABLE "products"')
+    pos_users = ddl.index('CREATE TABLE "users"')
+    assert pos_orders < pos_products < pos_users
+
+
+@pytest.mark.fast
+def test_create_table_ddl_includes_columns_and_types() -> None:
+    ddl = SchemaIntrospector(FIXTURE_DB).create_table_ddl()
+    assert '"id" INTEGER' in ddl
+    assert '"name" TEXT NOT NULL' in ddl
+    assert '"sku" TEXT' in ddl
+    assert '"price" REAL' in ddl
+
+
+@pytest.mark.fast
+def test_create_table_ddl_renders_primary_keys() -> None:
+    ddl = SchemaIntrospector(FIXTURE_DB).create_table_ddl()
+    # users.id and products.sku are primary keys.
+    assert '"id" INTEGER PRIMARY KEY' in ddl or '"id" INTEGER NOT NULL PRIMARY KEY' in ddl
+    assert '"sku" TEXT PRIMARY KEY' in ddl or '"sku" TEXT NOT NULL PRIMARY KEY' in ddl
+
+
+@pytest.mark.fast
+def test_create_table_ddl_renders_foreign_keys() -> None:
+    ddl = SchemaIntrospector(FIXTURE_DB).create_table_ddl()
+    assert 'FOREIGN KEY ("user_id") REFERENCES "users" ("id")' in ddl
+    assert 'FOREIGN KEY ("sku") REFERENCES "products" ("sku")' in ddl
+
+
+@pytest.mark.fast
+def test_create_table_ddl_ends_with_newline() -> None:
+    ddl = SchemaIntrospector(FIXTURE_DB).create_table_ddl()
+    assert ddl.endswith("\n")
