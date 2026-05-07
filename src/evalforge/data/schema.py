@@ -69,3 +69,21 @@ class SchemaIntrospector:
         )
         with closing(self._connect()) as con:
             return [row[0] for row in con.execute(sql)]
+
+    def list_columns(self, table: str) -> list[Column]:
+        # PRAGMA table_info returns: cid, name, type, notnull, dflt_value, pk
+        # Identifier interpolation is required (PRAGMA does not bind params);
+        # the table name is sourced from list_tables(), which returns sqlite_master
+        # contents — no user input.
+        sql = f'PRAGMA table_info("{table}")'
+        with closing(self._connect()) as con:
+            rows = list(con.execute(sql))
+        return [
+            Column(
+                name=row[1],
+                type=row[2],
+                nullable=(row[3] == 0),
+                primary_key=(row[5] >= 1),
+            )
+            for row in rows
+        ]

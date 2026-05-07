@@ -83,3 +83,30 @@ def test_column_dataclass_is_frozen() -> None:
     col = Column(name="id", type="INTEGER", nullable=False, primary_key=True)
     with pytest.raises(dataclasses.FrozenInstanceError):
         col.name = "other"  # type: ignore[misc]
+
+
+@pytest.mark.fast
+def test_introspector_lists_columns_in_declared_order() -> None:
+    insp = SchemaIntrospector(FIXTURE_DB)
+    cols = insp.list_columns("users")
+    assert [c.name for c in cols] == ["id", "name", "age"]
+
+
+@pytest.mark.fast
+def test_introspector_columns_capture_pk_and_nullable() -> None:
+    insp = SchemaIntrospector(FIXTURE_DB)
+    cols = {c.name: c for c in insp.list_columns("users")}
+    assert cols["id"].primary_key is True
+    assert cols["name"].primary_key is False
+    assert cols["name"].nullable is False  # NOT NULL
+    assert cols["age"].nullable is True
+    assert cols["id"].type == "INTEGER"
+    assert cols["name"].type == "TEXT"
+
+
+@pytest.mark.fast
+def test_introspector_columns_for_text_pk() -> None:
+    insp = SchemaIntrospector(FIXTURE_DB)
+    cols = {c.name: c for c in insp.list_columns("products")}
+    assert cols["sku"].primary_key is True
+    assert cols["sku"].type == "TEXT"
