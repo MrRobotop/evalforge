@@ -173,3 +173,30 @@ def test_bool_true_equals_bool_true() -> None:
     gold = _make(((True,),), ("v",))
 
     assert results_equivalent(pred, gold, gold_sql="SELECT v FROM x").equivalent
+
+
+@pytest.mark.fast
+def test_strings_case_sensitive_by_default() -> None:
+    pred = _make((("Ada",),), ("name",))
+    gold = _make((("ada",),), ("name",))
+
+    assert not results_equivalent(pred, gold, gold_sql="SELECT name FROM x").equivalent
+
+
+@pytest.mark.fast
+def test_strings_case_insensitive_when_flag_off() -> None:
+    pred = _make((("Ada",),), ("name",))
+    gold = _make((("ada",),), ("name",))
+
+    report = results_equivalent(
+        pred, gold, gold_sql="SELECT name FROM x", case_sensitive_strings=False
+    )
+    assert report.equivalent is True
+
+
+@pytest.mark.fast
+def test_int_one_does_not_equal_string_one() -> None:
+    pred = _make(((1,),), ("v",))
+    gold = _make((("1",),), ("v",))
+
+    assert not results_equivalent(pred, gold, gold_sql="SELECT v FROM x").equivalent
