@@ -71,3 +71,48 @@ def test_both_errored_is_not_equivalent_and_reason_carries_both() -> None:
     assert "both errored" in (report.reason or "")
     assert "bad pred" in (report.reason or "")
     assert "bad gold" in (report.reason or "")
+
+
+@pytest.mark.fast
+def test_different_column_count_not_equivalent() -> None:
+    pred = _make(((1, "Ada", 36),), ("id", "name", "age"))
+    gold = _make(((1, "Ada"),), ("id", "name"))
+
+    report = results_equivalent(pred, gold, gold_sql="SELECT id, name FROM users")
+
+    assert report.equivalent is False
+    assert "column count" in (report.reason or "")
+
+
+@pytest.mark.fast
+def test_different_column_names_not_equivalent_and_reason_names_index() -> None:
+    pred = _make(((1, 36),), ("id", "mean"))
+    gold = _make(((1, 36),), ("id", "avg"))
+
+    report = results_equivalent(pred, gold, gold_sql="SELECT id, avg FROM ...")
+
+    assert report.equivalent is False
+    reason = report.reason or ""
+    assert "column[1]" in reason
+    assert "'mean'" in reason and "'avg'" in reason
+
+
+@pytest.mark.fast
+def test_column_names_compare_after_whitespace_strip() -> None:
+    pred = _make(((1,),), ("id",))
+    gold = _make(((1,),), ("id ",))  # trailing space
+
+    report = results_equivalent(pred, gold, gold_sql="SELECT id FROM users")
+
+    assert report.equivalent is True
+
+
+@pytest.mark.fast
+def test_different_row_count_not_equivalent() -> None:
+    pred = _make(((1,), (2,)), ("id",))
+    gold = _make(((1,),), ("id",))
+
+    report = results_equivalent(pred, gold, gold_sql="SELECT id FROM users")
+
+    assert report.equivalent is False
+    assert "row count" in (report.reason or "")

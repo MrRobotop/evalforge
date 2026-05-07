@@ -71,6 +71,25 @@ def results_equivalent(
             reason=f"gold errored: {gold.error!r}",
         )
 
-    if predicted == gold:
+    if len(predicted.columns) != len(gold.columns):
+        return EquivalenceReport(
+            equivalent=False,
+            reason=(f"column count differs: {len(predicted.columns)} vs {len(gold.columns)}"),
+        )
+
+    for i, (p, g) in enumerate(zip(predicted.columns, gold.columns, strict=True)):
+        if p.strip() != g.strip():
+            return EquivalenceReport(
+                equivalent=False,
+                reason=f"column[{i}] differs: {p!r} vs {g!r}",
+            )
+
+    if len(predicted.rows) != len(gold.rows):
+        return EquivalenceReport(
+            equivalent=False,
+            reason=f"row count differs: {len(predicted.rows)} vs {len(gold.rows)}",
+        )
+
+    if predicted.rows == gold.rows:
         return EquivalenceReport(equivalent=True)
-    return EquivalenceReport(equivalent=False, reason="not yet implemented")
+    return EquivalenceReport(equivalent=False, reason="row contents differ")
