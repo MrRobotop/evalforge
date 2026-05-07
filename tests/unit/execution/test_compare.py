@@ -200,3 +200,21 @@ def test_int_one_does_not_equal_string_one() -> None:
     gold = _make((("1",),), ("v",))
 
     assert not results_equivalent(pred, gold, gold_sql="SELECT v FROM x").equivalent
+
+
+@pytest.mark.fast
+def test_same_data_different_row_order_equivalent_when_no_order_by() -> None:
+    pred = _make(((2, "Bo"), (1, "Ada"), (3, "Cy")), ("id", "name"))
+    gold = _make(((1, "Ada"), (2, "Bo"), (3, "Cy")), ("id", "name"))
+
+    report = results_equivalent(pred, gold, gold_sql="SELECT id, name FROM users")
+
+    assert report.equivalent is True
+
+
+@pytest.mark.fast
+def test_multiset_respects_duplicates() -> None:
+    pred = _make(((1,), (1,), (2,)), ("v",))
+    gold = _make(((1,), (2,), (2,)), ("v",))  # different bag
+
+    assert not results_equivalent(pred, gold, gold_sql="SELECT v FROM x").equivalent

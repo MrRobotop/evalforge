@@ -83,6 +83,35 @@ def _cells_equal(
     return a == b
 
 
+def _canonical_cell_key(v: object) -> tuple[str, object]:
+    """Build a stable sort key for a cell.
+
+    Floats are rounded to 9 decimals so two cells deemed equal by
+    ``math.isclose(rel_tol=1e-6, abs_tol=1e-9)`` produce the same key in
+    practice; otherwise positional alignment after sorting could fail even
+    when the bags are otherwise equivalent.
+    """
+    if v is None:
+        return ("null", "")
+    if isinstance(v, bool):
+        return ("bool", v)
+    if isinstance(v, (int, Decimal)) and not isinstance(v, bool):
+        return ("num", float(v))
+    if isinstance(v, float):
+        return ("num", round(v, 9))
+    if isinstance(v, str):
+        return ("str", v)
+    return (type(v).__name__, repr(v))
+
+
+def _row_key(row: tuple[object, ...]) -> tuple[tuple[str, object], ...]:
+    return tuple(_canonical_cell_key(c) for c in row)
+
+
+def _has_top_level_order_by(_sql: str) -> bool:
+    return False  # Implemented in the ORDER BY task.
+
+
 def results_equivalent(
     predicted: QueryResult,
     gold: QueryResult,
@@ -128,7 +157,14 @@ def results_equivalent(
             reason=f"row count differs: {len(predicted.rows)} vs {len(gold.rows)}",
         )
 
-    for row_idx, (pr, gr) in enumerate(zip(predicted.rows, gold.rows, strict=True)):
+    if _has_top_level_order_by(gold_sql):
+        pred_rows = predicted.rows
+        gold_rows = gold.rows
+    else:
+        pred_rows = tuple(sorted(predicted.rows, key=_row_key))
+        gold_rows = tuple(sorted(gold.rows, key=_row_key))
+
+    for row_idx, (pr, gr) in enumerate(zip(pred_rows, gold_rows, strict=True)):
         if len(pr) != len(gr):
             return EquivalenceReport(
                 equivalent=False,
