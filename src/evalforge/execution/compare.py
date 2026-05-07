@@ -90,10 +90,14 @@ def _cells_equal(
 def _canonical_cell_key(v: object) -> tuple[str, object]:
     """Build a stable sort key for a cell.
 
-    Floats are rounded to 9 decimals so two cells deemed equal by
-    ``math.isclose(rel_tol=1e-6, abs_tol=1e-9)`` produce the same key in
-    practice; otherwise positional alignment after sorting could fail even
-    when the bags are otherwise equivalent.
+    Floats are rounded to 9 decimals to reduce sort-order misalignment for
+    values near 1.0 in the multiset comparison path. This is *not* a fully
+    tolerance-aware key — for very large floats whose tolerance window
+    exceeds 1e-9, two cells that are equal under ``math.isclose`` can still
+    produce different keys. Spider/BIRD result sets are small integers and
+    short strings in practice, so this approximation is acceptable; if a
+    domain with large fuzzy floats is added later, this should be replaced
+    with an O(n^2) tolerance-aware bag matcher.
     """
     if v is None:
         return ("null", "")
@@ -195,11 +199,6 @@ def results_equivalent(
         gold_rows = tuple(sorted(gold.rows, key=_row_key))
 
     for row_idx, (pr, gr) in enumerate(zip(pred_rows, gold_rows, strict=True)):
-        if len(pr) != len(gr):
-            return EquivalenceReport(
-                equivalent=False,
-                reason=f"row[{row_idx}] cell count differs: {len(pr)} vs {len(gr)}",
-            )
         for col_idx, (pc, gc) in enumerate(zip(pr, gr, strict=True)):
             if not _cells_equal(
                 pc,
