@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -68,3 +69,54 @@ def test_load_spider_dev_results_sorted_by_id(
     examples = load_spider_dev()
     ids = [e.id for e in examples]
     assert ids == sorted(ids)
+
+
+@pytest.mark.fast
+def test_load_spider_dev_raises_when_root_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # tmp_path is empty — no spider/ subdir.
+    monkeypatch.setenv("EVALFORGE_DATA_ROOT", str(tmp_path))
+
+    with pytest.raises(FileNotFoundError) as exc_info:
+        load_spider_dev()
+
+    msg = str(exc_info.value)
+    assert "spider" in msg
+    assert "download_data" in msg
+
+
+@pytest.mark.fast
+def test_load_spider_dev_skips_examples_with_missing_db_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _materialize_spider(tmp_path)
+    # Sabotage: rewrite dev.json to point one entry at a nonexistent db_id.
+    dev_json = tmp_path / "spider" / "dev.json"
+    data = json.loads(dev_json.read_text())
+    data[0]["db_id"] = "ghost_db"
+    dev_json.write_text(json.dumps(data))
+    monkeypatch.setenv("EVALFORGE_DATA_ROOT", str(tmp_path))
+
+    with pytest.warns(UserWarning, match="db file missing"):
+        examples = load_spider_dev()
+
+    assert len(examples) == 2  # one was skipped
+    assert all(e.db_id == "tiny" for e in examples)
+
+
+@pytest.mark.fast
+def test_load_spider_dev_skips_examples_with_empty_gold_sql(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _materialize_spider(tmp_path)
+    dev_json = tmp_path / "spider" / "dev.json"
+    data = json.loads(dev_json.read_text())
+    data[0]["query"] = "   "
+    dev_json.write_text(json.dumps(data))
+    monkeypatch.setenv("EVALFORGE_DATA_ROOT", str(tmp_path))
+
+    with pytest.warns(UserWarning, match="empty gold SQL"):
+        examples = load_spider_dev()
+
+    assert len(examples) == 2
