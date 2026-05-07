@@ -87,3 +87,16 @@ class SchemaIntrospector:
             )
             for row in rows
         ]
+
+    def list_foreign_keys(self, table: str) -> list[tuple[str, str, str]]:
+        """Return ``(from_column, ref_table, ref_column)`` for each FK.
+
+        Composite foreign keys appear as multiple tuples (one per ``seq``);
+        Spider/BIRD use only single-column FKs in practice but the API
+        does not collapse seq groups.
+        """
+        sql = f'PRAGMA foreign_key_list("{table}")'
+        with closing(self._connect()) as con:
+            rows = list(con.execute(sql))
+        # PRAGMA returns: id, seq, table, from, to, on_update, on_delete, match
+        return [(row[3], row[2], row[4]) for row in rows]

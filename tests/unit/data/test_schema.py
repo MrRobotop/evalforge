@@ -110,3 +110,19 @@ def test_introspector_columns_for_text_pk() -> None:
     cols = {c.name: c for c in insp.list_columns("products")}
     assert cols["sku"].primary_key is True
     assert cols["sku"].type == "TEXT"
+
+
+@pytest.mark.fast
+def test_introspector_lists_foreign_keys_for_orders() -> None:
+    insp = SchemaIntrospector(FIXTURE_DB)
+    fks = insp.list_foreign_keys("orders")
+    # Order from PRAGMA is the order they were declared in.
+    assert ("user_id", "users", "id") in fks
+    assert ("sku", "products", "sku") in fks
+    assert len(fks) == 2
+
+
+@pytest.mark.fast
+def test_introspector_no_foreign_keys_on_users() -> None:
+    insp = SchemaIntrospector(FIXTURE_DB)
+    assert insp.list_foreign_keys("users") == []
