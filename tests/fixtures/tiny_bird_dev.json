@@ -1,0 +1,23 @@
+[
+  {
+    "db_id": "tiny",
+    "question": "How many users are there?",
+    "SQL": "SELECT count(*) FROM users",
+    "difficulty": "simple",
+    "evidence": "users count means count(*) on the users table"
+  },
+  {
+    "db_id": "tiny",
+    "question": "What is the average product price?",
+    "SQL": "SELECT avg(price) FROM products",
+    "difficulty": "simple",
+    "evidence": "average means avg() aggregation"
+  },
+  {
+    "db_id": "tiny",
+    "question": "Which user placed the most orders?",
+    "SQL": "SELECT u.name FROM users u JOIN orders o ON o.user_id = u.id GROUP BY u.id ORDER BY count(*) DESC LIMIT 1",
+    "difficulty": "moderate",
+    "evidence": "the most means ORDER BY count(*) DESC LIMIT 1"
+  }
+]

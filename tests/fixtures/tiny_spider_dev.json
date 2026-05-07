@@ -1,0 +1,20 @@
+[
+  {
+    "db_id": "tiny",
+    "question": "How many users are there?",
+    "query": "SELECT count(*) FROM users",
+    "difficulty": "easy"
+  },
+  {
+    "db_id": "tiny",
+    "question": "List the names of users older than 30.",
+    "query": "SELECT name FROM users WHERE age > 30",
+    "difficulty": "easy"
+  },
+  {
+    "db_id": "tiny",
+    "question": "Show product labels and prices for users who placed an order.",
+    "query": "SELECT DISTINCT p.label, p.price FROM products p JOIN orders o ON o.sku = p.sku",
+    "difficulty": "medium"
+  }
+]
