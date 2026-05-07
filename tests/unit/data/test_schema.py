@@ -174,3 +174,10 @@ def test_create_table_ddl_renders_foreign_keys() -> None:
 def test_create_table_ddl_ends_with_newline() -> None:
     ddl = SchemaIntrospector(FIXTURE_DB).create_table_ddl()
     assert ddl.endswith("\n")
+
+
+@pytest.mark.fast
+def test_introspector_from_example_round_trip() -> None:
+    ex = _example()
+    insp = SchemaIntrospector.from_example(ex)
+    assert insp.list_tables() == ["orders", "products", "users"]
