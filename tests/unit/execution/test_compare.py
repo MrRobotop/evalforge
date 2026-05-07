@@ -33,3 +33,41 @@ def test_identical_results_are_equivalent() -> None:
     assert isinstance(report, EquivalenceReport)
     assert report.equivalent is True
     assert report.reason is None
+
+
+@pytest.mark.fast
+def test_predicted_errored_is_not_equivalent() -> None:
+    pred = _make(error="syntax: SLECT")
+    gold = _make(((1,),), ("id",))
+
+    report = results_equivalent(pred, gold, gold_sql="SELECT id FROM users")
+
+    assert report.equivalent is False
+    assert report.reason is not None
+    assert "predicted errored" in report.reason
+    assert "syntax: SLECT" in report.reason
+
+
+@pytest.mark.fast
+def test_gold_errored_is_not_equivalent() -> None:
+    pred = _make(((1,),), ("id",))
+    gold = _make(error="boom")
+
+    report = results_equivalent(pred, gold, gold_sql="SELECT id FROM users")
+
+    assert report.equivalent is False
+    assert "gold errored" in (report.reason or "")
+    assert "boom" in (report.reason or "")
+
+
+@pytest.mark.fast
+def test_both_errored_is_not_equivalent_and_reason_carries_both() -> None:
+    pred = _make(error="bad pred")
+    gold = _make(error="bad gold")
+
+    report = results_equivalent(pred, gold, gold_sql="SELECT 1")
+
+    assert report.equivalent is False
+    assert "both errored" in (report.reason or "")
+    assert "bad pred" in (report.reason or "")
+    assert "bad gold" in (report.reason or "")

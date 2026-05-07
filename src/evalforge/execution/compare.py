@@ -55,6 +55,22 @@ def results_equivalent(
     case_sensitive_strings: bool = True,
 ) -> EquivalenceReport:
     """Return an EquivalenceReport for ``predicted`` vs ``gold``."""
-    if predicted == gold and predicted.error is None:
+    if predicted.error is not None and gold.error is not None:
+        return EquivalenceReport(
+            equivalent=False,
+            reason=f"both errored: predicted={predicted.error!r}; gold={gold.error!r}",
+        )
+    if predicted.error is not None:
+        return EquivalenceReport(
+            equivalent=False,
+            reason=f"predicted errored: {predicted.error!r}",
+        )
+    if gold.error is not None:
+        return EquivalenceReport(
+            equivalent=False,
+            reason=f"gold errored: {gold.error!r}",
+        )
+
+    if predicted == gold:
         return EquivalenceReport(equivalent=True)
     return EquivalenceReport(equivalent=False, reason="not yet implemented")
