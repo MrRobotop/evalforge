@@ -38,6 +38,10 @@ import math
 from dataclasses import dataclass
 from decimal import Decimal
 
+import sqlparse
+from sqlparse.sql import Parenthesis, TokenList
+from sqlparse.tokens import Keyword
+
 from evalforge.execution.sandbox import QueryResult
 
 
@@ -108,8 +112,34 @@ def _row_key(row: tuple[object, ...]) -> tuple[tuple[str, object], ...]:
     return tuple(_canonical_cell_key(c) for c in row)
 
 
-def _has_top_level_order_by(_sql: str) -> bool:
-    return False  # Implemented in the ORDER BY task.
+def _has_top_level_order_by(sql: str) -> bool:
+    """Return True iff ``sql`` contains an ``ORDER BY`` at its outermost level.
+
+    "Top-level" means: not inside a parenthesized subquery, and not inside the
+    body of a CTE. The body of a CTE is itself parenthesized in standard SQL,
+    so the parenthesis filter handles both cases.
+    """
+    if not sql:
+        return False
+
+    statements = sqlparse.parse(sql)
+    if not statements:
+        return False
+    statement = statements[0]
+
+    def _walk_top_level(token_list: TokenList) -> bool:
+        for tok in token_list.tokens:
+            if isinstance(tok, Parenthesis):
+                # Subqueries and CTE bodies are parenthesized; do not descend.
+                continue
+            if tok.ttype is Keyword and tok.normalized.upper() == "ORDER BY":
+                return True
+            if isinstance(tok, TokenList):
+                if _walk_top_level(tok):
+                    return True
+        return False
+
+    return _walk_top_level(statement)
 
 
 def results_equivalent(

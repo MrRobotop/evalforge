@@ -218,3 +218,36 @@ def test_multiset_respects_duplicates() -> None:
     gold = _make(((1,), (2,), (2,)), ("v",))  # different bag
 
     assert not results_equivalent(pred, gold, gold_sql="SELECT v FROM x").equivalent
+
+
+@pytest.mark.fast
+def test_order_by_in_gold_makes_row_order_significant() -> None:
+    pred = _make(((2,), (1,), (3,)), ("id",))
+    gold = _make(((1,), (2,), (3,)), ("id",))
+
+    sql = "SELECT id FROM users ORDER BY id"
+    report = results_equivalent(pred, gold, gold_sql=sql)
+
+    assert report.equivalent is False
+
+
+@pytest.mark.fast
+def test_order_by_only_in_subquery_does_not_make_outer_order_significant() -> None:
+    pred = _make(((2,), (1,)), ("id",))
+    gold = _make(((1,), (2,)), ("id",))
+
+    sql = "SELECT id FROM (SELECT id FROM users ORDER BY name) t"
+    report = results_equivalent(pred, gold, gold_sql=sql)
+
+    assert report.equivalent is True
+
+
+@pytest.mark.fast
+def test_order_by_at_top_level_after_cte_is_detected() -> None:
+    pred = _make(((2,), (1,)), ("id",))
+    gold = _make(((1,), (2,)), ("id",))
+
+    sql = "WITH t AS (SELECT id FROM users) SELECT id FROM t ORDER BY id"
+    report = results_equivalent(pred, gold, gold_sql=sql)
+
+    assert report.equivalent is False
