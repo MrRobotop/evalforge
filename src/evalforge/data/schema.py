@@ -10,6 +10,9 @@ This module provides:
 
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -29,3 +32,40 @@ class EvalExample(BaseModel):
     db_path: Path
 
     model_config = ConfigDict(frozen=True)
+
+
+@dataclass(frozen=True)
+class Column:
+    name: str
+    type: str
+    nullable: bool
+    primary_key: bool
+
+
+class SchemaIntrospector:
+    """Read-only schema reader for a SQLite database file.
+
+    All methods open and close their own connection. There is no caching at
+    this layer; callers that need caching should add it.
+    """
+
+    def __init__(self, db_path: Path | str) -> None:
+        self._db_path = Path(db_path)
+
+    @classmethod
+    def from_example(cls, example: EvalExample) -> SchemaIntrospector:
+        return cls(example.db_path)
+
+    def _connect(self) -> sqlite3.Connection:
+        # Read-only URI form; works on any path with no extra setup.
+        uri = f"file:{self._db_path.as_posix()}?mode=ro"
+        return sqlite3.connect(uri, uri=True)
+
+    def list_tables(self) -> list[str]:
+        sql = (
+            "SELECT name FROM sqlite_master "
+            "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+            "ORDER BY name"
+        )
+        with closing(self._connect()) as con:
+            return [row[0] for row in con.execute(sql)]

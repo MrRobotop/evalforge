@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from evalforge.data.schema import EvalExample
+from evalforge.data.schema import Column, EvalExample, SchemaIntrospector
 
 FIXTURE_DB = Path(__file__).resolve().parents[2] / "fixtures" / "tiny.sqlite"
 
@@ -53,3 +53,33 @@ def test_eval_example_evidence_optional() -> None:
     bird = _example(dataset_name="bird", id="bird_tiny_0001", evidence="hint!")
     assert spider.evidence is None
     assert bird.evidence == "hint!"
+
+
+@pytest.mark.fast
+def test_introspector_lists_user_tables_alphabetical() -> None:
+    insp = SchemaIntrospector(FIXTURE_DB)
+    assert insp.list_tables() == ["orders", "products", "users"]
+
+
+@pytest.mark.fast
+def test_introspector_excludes_sqlite_internal_tables() -> None:
+    # tiny.sqlite has no sqlite_* tables but the filter should still apply.
+    insp = SchemaIntrospector(FIXTURE_DB)
+    tables = insp.list_tables()
+    assert all(not t.startswith("sqlite_") for t in tables)
+
+
+@pytest.mark.fast
+def test_introspector_accepts_str_or_path() -> None:
+    a = SchemaIntrospector(FIXTURE_DB).list_tables()
+    b = SchemaIntrospector(str(FIXTURE_DB)).list_tables()
+    assert a == b
+
+
+@pytest.mark.fast
+def test_column_dataclass_is_frozen() -> None:
+    import dataclasses
+
+    col = Column(name="id", type="INTEGER", nullable=False, primary_key=True)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        col.name = "other"  # type: ignore[misc]
