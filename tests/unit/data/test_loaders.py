@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from evalforge.data.loaders import load_spider_dev
+from evalforge.data.loaders import load_bird_dev, load_spider_dev
 from evalforge.data.schema import EvalExample
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
@@ -120,3 +120,43 @@ def test_load_spider_dev_skips_examples_with_empty_gold_sql(
         examples = load_spider_dev()
 
     assert len(examples) == 2
+    assert all(e.db_id == "tiny" for e in examples)
+
+
+@pytest.mark.fast
+def test_load_bird_dev_returns_three_typed_examples(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _materialize_bird(tmp_path)
+    monkeypatch.setenv("EVALFORGE_DATA_ROOT", str(tmp_path))
+
+    examples = load_bird_dev()
+
+    assert len(examples) == 3
+    assert {e.dataset_name for e in examples} == {"bird"}
+    assert all(e.evidence and e.evidence.strip() for e in examples), (
+        "BIRD examples should populate evidence"
+    )
+
+
+@pytest.mark.fast
+def test_load_bird_dev_id_format(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import re
+
+    _materialize_bird(tmp_path)
+    monkeypatch.setenv("EVALFORGE_DATA_ROOT", str(tmp_path))
+
+    for e in load_bird_dev():
+        assert re.fullmatch(r"bird_[a-z0-9_]+_\d{4}", e.id), f"bad id: {e.id}"
+
+
+@pytest.mark.fast
+def test_load_bird_dev_raises_when_root_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("EVALFORGE_DATA_ROOT", str(tmp_path))
+
+    with pytest.raises(FileNotFoundError) as exc_info:
+        load_bird_dev()
+
+    assert "bird" in str(exc_info.value)
