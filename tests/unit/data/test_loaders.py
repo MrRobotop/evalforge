@@ -160,3 +160,37 @@ def test_load_bird_dev_raises_when_root_missing(
         load_bird_dev()
 
     assert "bird" in str(exc_info.value)
+
+
+@pytest.mark.fast
+def test_load_spider_dev_skips_examples_with_missing_db_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _materialize_spider(tmp_path)
+    dev_json = tmp_path / "spider" / "dev.json"
+    data = json.loads(dev_json.read_text())
+    data[0]["db_id"] = ""  # blank db_id
+    dev_json.write_text(json.dumps(data))
+    monkeypatch.setenv("EVALFORGE_DATA_ROOT", str(tmp_path))
+
+    with pytest.warns(UserWarning, match="missing db_id"):
+        examples = load_spider_dev()
+
+    assert len(examples) == 2
+
+
+@pytest.mark.fast
+def test_load_spider_dev_skips_examples_with_empty_question(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _materialize_spider(tmp_path)
+    dev_json = tmp_path / "spider" / "dev.json"
+    data = json.loads(dev_json.read_text())
+    data[0]["question"] = "   "
+    dev_json.write_text(json.dumps(data))
+    monkeypatch.setenv("EVALFORGE_DATA_ROOT", str(tmp_path))
+
+    with pytest.warns(UserWarning, match="empty question"):
+        examples = load_spider_dev()
+
+    assert len(examples) == 2

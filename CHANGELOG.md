@@ -8,9 +8,12 @@ All notable changes to this project will be documented here. Format follows [Kee
 - SQL execution sandbox (`src/evalforge/execution/sandbox.py`) running Spider/BIRD-style queries against attached SQLite via DuckDB, with per-query timeouts enforced by a watchdog calling `connection.interrupt()`.
 - Result-equivalence comparator (`src/evalforge/execution/compare.py`) with documented equivalence relation: error-aware short-circuits, strict column-name positional matching, multiset row comparison by canonical sort key, top-level `ORDER BY` detection via sqlparse, NULL/bool/numeric-tolerance/string-case cell rules.
 - Hypothesis properties (`tests/property/test_compare_properties.py`) covering reflexivity, symmetry, and multiset-invariance.
+- Phase 2 — Dataset loading: `EvalExample` Pydantic model, `SchemaIntrospector` with byte-stable `CREATE TABLE` rendering via the sqlite3 stdlib, `load_spider_dev()` / `load_bird_dev()` resolving `$EVALFORGE_DATA_ROOT`, and a `scripts/download_data.py` Click CLI that fetches Spider via HuggingFace and prints manual BIRD instructions.
+- Slow cross-phase integration test (`tests/slow/test_dataset_health.py`) that runs 50 sampled gold queries from each dataset through Phase-1 `execute()`.
 
 ### Dependencies
 - Added `sqlparse>=0.5`.
+- Added `huggingface_hub>=0.20`.
 
 ## [0.0.1] — 2026-05-07
 
