@@ -4,6 +4,14 @@ All notable changes to this project will be documented here. Format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- SQL execution sandbox (`src/evalforge/execution/sandbox.py`) running Spider/BIRD-style queries against attached SQLite via DuckDB, with per-query timeouts enforced by a watchdog calling `connection.interrupt()`.
+- Result-equivalence comparator (`src/evalforge/execution/compare.py`) with documented equivalence relation: error-aware short-circuits, strict column-name positional matching, multiset row comparison by canonical sort key, top-level `ORDER BY` detection via sqlparse, NULL/bool/numeric-tolerance/string-case cell rules.
+- Hypothesis properties (`tests/property/test_compare_properties.py`) covering reflexivity, symmetry, and multiset-invariance.
+
+### Dependencies
+- Added `sqlparse>=0.5`.
+
 ## [0.0.1] — 2026-05-07
 
 ### Added

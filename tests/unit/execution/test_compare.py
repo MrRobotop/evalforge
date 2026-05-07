@@ -251,3 +251,29 @@ def test_order_by_at_top_level_after_cte_is_detected() -> None:
     report = results_equivalent(pred, gold, gold_sql=sql)
 
     assert report.equivalent is False
+
+
+@pytest.mark.fast
+def test_bytes_cells_compare_equal_when_identical() -> None:
+    pred = _make(((b"abc",),), ("blob",))
+    gold = _make(((b"abc",),), ("blob",))
+
+    assert results_equivalent(pred, gold, gold_sql="SELECT blob FROM x").equivalent
+
+
+@pytest.mark.fast
+def test_bytes_cells_not_equivalent_when_different() -> None:
+    pred = _make(((b"abc",),), ("blob",))
+    gold = _make(((b"abd",),), ("blob",))
+
+    assert not results_equivalent(pred, gold, gold_sql="SELECT blob FROM x").equivalent
+
+
+@pytest.mark.fast
+def test_empty_gold_sql_treated_as_unordered() -> None:
+    pred = _make(((2,), (1,)), ("id",))
+    gold = _make(((1,), (2,)), ("id",))
+
+    # Empty SQL is the degenerate case; the comparator must not crash and
+    # must fall back to multiset semantics (no top-level ORDER BY).
+    assert results_equivalent(pred, gold, gold_sql="").equivalent
