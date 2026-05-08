@@ -26,6 +26,9 @@ All notable changes to this project will be documented here. Format follows [Kee
 - `evalforge` console-script entry point (registered in `pyproject.toml`) with `evalforge run --config path.yaml [--limit N]` and a rich progress bar that surfaces running cost.
 - `configs/experiments/baseline.yaml` — Spider dev / 100 sampled examples / two cheap models / EA+ESM+Component metrics; reproducible via `evalforge run --config configs/experiments/baseline.yaml`.
 - METHODOLOGY.md updated with the orchestrator's determinism, cost-transparency, and per-run-vs-lifetime accounting principles.
+- Phase 8 — Statistical analysis: `bootstrap_ci` (percentile, calibrated to ~95% coverage on synthetic data) + `wilson_ci` (preferred for binary proportions when n<30), `mcnemar_test` (exact-binomial paired binary) + `paired_bootstrap_diff` (paired continuous), `pareto_frontier` with explicit per-dimension sense to prevent silent inversion bugs.
+- SVG plot helpers in `src/evalforge/reporting/plots.py`: `plot_pareto`, `plot_metric_with_ci`, `plot_judge_agreement_matrix`. Headless `Agg` backend; SVG-only output for clean version control and resolution-independent README embedding.
+- METHODOLOGY.md "Statistical reporting" section rewritten with concrete CI/test guidance, including when to prefer Wilson over bootstrap and why Pareto sense must be explicit.
 
 ### Notes
 - `litellm_adapter.py` resolves `ResponseCache` lazily (module-level helper) to break a real circular import that surfaces only when downstream code imports `evalforge.runner.prompts` before importing `evalforge.adapters`.

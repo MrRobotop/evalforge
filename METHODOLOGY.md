@@ -361,19 +361,63 @@ dataset, or the metrics.
 
 ## Statistical reporting
 
-A point estimate without an interval is a lie of precision. The eval
-runner (Phase 7) and stats layer (Phase 8) produce these for every
-reported number:
+A point estimate without an interval is a lie of precision. The stats
+layer (`src/evalforge/stats/`) produces these for every headline
+number reported in the README and dashboards:
 
-- **Bootstrap 95% CI** by resampling examples (BCa preferred for
-  small samples; percentile interval for large ones).
-- **McNemar's test** when comparing two models on the same example
-  set — pair-aware, more powerful than independent-proportions tests.
-- **Effect size**: paired difference in EA with its CI.
+### Confidence intervals
 
-Per-example data (one binary or float per example per metric) is
-preserved; aggregate-then-discard is a recipe for non-reproducible
-numbers.
+- **`bootstrap_ci(values)`** — percentile bootstrap, 10000 resamples
+  by default. Use this for *continuous* metrics (component-F1,
+  latency, cost) and for binary proportions with n ≥ 30. Calibrated
+  on synthetic data: across 200 trials of n=50 draws from N(0,1),
+  the 95% CI contains the true mean ~95% of the time (verified by
+  unit test).
+- **`wilson_ci(successes, n)`** — Wilson score interval for binomial
+  proportions. **Strongly preferred** over the bootstrap for binary
+  outcomes when n < 30, because the percentile bootstrap
+  under-covers in that regime. Calibrated to ~95% coverage at n=30
+  with p=0.6 (verified by unit test). The default for all
+  per-category adversarial accuracy reports.
+
+The right CI to use is a per-metric decision; the report layer
+picks based on (a) is the metric binary?, (b) is n small?
+
+### Paired comparison
+
+When the same example set is scored by two models, *paired* tests
+factor out example-difficulty noise and produce far tighter CIs on
+the *difference* than independent-proportions tests. Reporting an
+unpaired test on paired data is a methodological mistake; the API
+enforces equal-length inputs to make the mistake hard.
+
+- **`mcnemar_test(a, b)`** for paired binary outcomes (e.g. EA).
+  Exact-binomial p-value derived from the discordant counts. The
+  result carries the underlying 2x2 contingency so reports can show
+  both the verdict (significant?) and the raw concordant /
+  discordant breakdown.
+- **`paired_bootstrap_diff(a, b)`** for paired continuous outcomes
+  (component-F1, latency). Returns the mean delta + a percentile CI
+  on the delta. The CI not bracketing zero is the standard
+  significance proxy, but the *effect size* is what the report
+  leads with.
+
+### Pareto frontier
+
+`pareto_frontier(points, dimensions=..., lower_is_better=...)`
+returns the non-dominated subset of (model, cost, latency,
+accuracy) points. The sense of each dimension is **explicit, not
+defaulted** — `lower_is_better=[True, True, False]` for
+`(cost, latency, accuracy)`. A wrong sense silently inverts the
+frontier; making the call site explicit is the cheapest way to
+catch that bug at the API boundary.
+
+### What's preserved end-to-end
+
+Per-example raw data (one binary or float per example per metric)
+is written to disk as `results.jsonl` regardless of MLflow state.
+Aggregate-then-discard is a recipe for non-reproducible numbers;
+the JSONL is the audit trail every CI bound is computed from.
 
 ---
 
