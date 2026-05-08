@@ -10,6 +10,9 @@ All notable changes to this project will be documented here. Format follows [Kee
 - Hypothesis properties (`tests/property/test_compare_properties.py`) covering reflexivity, symmetry, and multiset-invariance.
 - Phase 2 — Dataset loading: `EvalExample` Pydantic model, `SchemaIntrospector` with byte-stable `CREATE TABLE` rendering via the sqlite3 stdlib, `load_spider_dev()` / `load_bird_dev()` resolving `$EVALFORGE_DATA_ROOT`, and a `scripts/download_data.py` Click CLI that fetches Spider via HuggingFace and prints manual BIRD instructions.
 - Slow cross-phase integration test (`tests/slow/test_dataset_health.py`) that runs 50 sampled gold queries from each dataset through Phase-1 `execute()`.
+- Phase 3 — Model adapter layer: `ModelAdapter` ABC + `ModelResponse` Pydantic model, `LiteLLMAdapter` (cache lookup → per-provider semaphore → tenacity-retried `litellm.acompletion` → cost compute → cache write), `_pricing` helper with warn-once on missing entries, `_concurrency` provider+semaphore registry, and `ResponseCache` wrapping diskcache.
+- `pricing.yaml` seeded with current Claude/OpenAI/Groq/Ollama models; dated 2026-05-08.
+- Real-API integration test in `tests/integration/test_litellm_real.py` (skipped without API keys).
 
 ### Dependencies
 - Added `sqlparse>=0.5`.

@@ -328,3 +328,28 @@ async def test_cost_is_none_when_pricing_missing(
 
     assert response.cost_usd is None
     assert response.text == "ok"
+
+
+@pytest.mark.fast
+def test_concurrency_overrides_applied_at_construction(
+    tmp_cache: ResponseCache,
+) -> None:
+    from evalforge.adapters._concurrency import semaphore_for
+
+    LiteLLMAdapter(
+        "gpt-4o-mini",
+        cache=tmp_cache,
+        concurrency_overrides={"openai": 3},
+    )
+    sem = semaphore_for("openai")
+    assert sem._value == 3  # type: ignore[attr-defined]
+
+
+@pytest.mark.fast
+def test_safe_dump_returns_empty_when_raw_has_no_model_dump() -> None:
+    from evalforge.adapters.litellm_adapter import _safe_dump
+
+    # Plain values have no model_dump; _safe_dump returns {}.
+    assert _safe_dump("just a string") == {}
+    assert _safe_dump(123) == {}
+    assert _safe_dump(None) == {}
