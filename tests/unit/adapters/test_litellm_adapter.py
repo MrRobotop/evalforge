@@ -294,3 +294,37 @@ async def test_non_retryable_error_does_not_write_to_cache(
         seed=None,
     )
     assert tmp_cache.get(key) is None
+
+
+@pytest.mark.fast
+async def test_cost_matches_compute_cost_for_known_model(
+    monkeypatch: pytest.MonkeyPatch, tmp_cache: ResponseCache
+) -> None:
+    from evalforge.adapters._pricing import compute_cost
+
+    stub = _AcompletionStub(
+        responses=[_ok_response(prompt_tokens=200_000, completion_tokens=400_000)]
+    )
+    monkeypatch.setattr("litellm.acompletion", stub)
+
+    adapter = LiteLLMAdapter("gpt-4o-mini", cache=tmp_cache)
+    response = await adapter.complete("ping")
+
+    expected = compute_cost("gpt-4o-mini", 200_000, 400_000)
+    assert response.cost_usd == pytest.approx(expected)
+
+
+@pytest.mark.fast
+async def test_cost_is_none_when_pricing_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_cache: ResponseCache
+) -> None:
+    stub = _AcompletionStub(responses=[_ok_response(model="model-with-no-pricing")])
+    monkeypatch.setattr("litellm.acompletion", stub)
+
+    adapter = LiteLLMAdapter("model-with-no-pricing", cache=tmp_cache)
+
+    with pytest.warns(UserWarning, match="no pricing entry"):
+        response = await adapter.complete("ping")
+
+    assert response.cost_usd is None
+    assert response.text == "ok"
