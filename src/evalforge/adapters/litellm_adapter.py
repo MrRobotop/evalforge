@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import litellm
 from tenacity import (
@@ -16,7 +16,17 @@ from tenacity import (
 from evalforge.adapters._concurrency import provider_for, semaphore_for
 from evalforge.adapters._pricing import compute_cost
 from evalforge.adapters.base import ModelAdapter, ModelResponse
-from evalforge.runner.cache import ResponseCache
+
+if TYPE_CHECKING:
+    from evalforge.runner.cache import ResponseCache
+
+
+def _response_cache_cls() -> type:
+    """Resolved lazily to break the runner↔adapters circular import."""
+    from evalforge.runner.cache import ResponseCache
+
+    return ResponseCache
+
 
 _RETRYABLE = (
     litellm.RateLimitError,
@@ -41,7 +51,7 @@ class LiteLLMAdapter(ModelAdapter):
         concurrency_overrides: dict[str, int] | None = None,
     ) -> None:
         self.model_id = model_id
-        self._cache = cache if cache is not None else ResponseCache()
+        self._cache = cache if cache is not None else _response_cache_cls()()
         # Apply overrides eagerly so the registry is set before any call.
         if concurrency_overrides:
             for prov, limit in concurrency_overrides.items():
@@ -56,7 +66,7 @@ class LiteLLMAdapter(ModelAdapter):
         max_tokens: int = 1024,
         seed: int | None = None,
     ) -> ModelResponse:
-        key = ResponseCache.make_key(
+        key = _response_cache_cls().make_key(
             model_id=self.model_id,
             system=system,
             prompt=prompt,
