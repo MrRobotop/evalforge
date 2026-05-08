@@ -19,6 +19,9 @@ All notable changes to this project will be documented here. Format follows [Kee
 - Phase 5 — LLM-as-Judge with calibration: `Judge` ABC + `JudgeVerdict` (with abstain semantics), three versioned prompt templates (zero-shot, rubric, few-shot), `LLMJudge` with defensive JSON extraction, `EnsembleJudge` with configurable tie-break, `cohens_kappa` + `JudgeAgreement` with abstention accounting and FP/FN rates.
 - `scripts/build_calibration_set.py` (interactive cold-start labeling via gold perturbations) and `scripts/run_judge_calibration.py` (multi-config judge run with markdown report).
 - METHODOLOGY.md updated with the LLM-as-Judge + calibration methodology.
+- Phase 6 — Adversarial test infrastructure: `AdversarialExample` Pydantic + `load_adversarial_set` (warns on undocumented categories, errors on duplicate IDs); `scripts/draft_adversarial.py` (LLM-drafted candidates per category × db_id) and `scripts/review_adversarial.py` (interactive accept/reject with auto-reject on gold-SQL execution failure).
+- Hand-curated 5-example seed at `tests/fixtures/tiny_adversarial.jsonl` covering schema_perturbation, implicit_join, negation, null_semantics, ambiguous_quantifier — all gold queries verified to execute against `tiny.sqlite` by an integration test.
+- METHODOLOGY.md updated with the adversarial-set methodology, category catalog, and explicit caveats on what the small-sample numbers do and don't tell you.
 
 ### Dependencies
 - Added `sqlparse>=0.5`.

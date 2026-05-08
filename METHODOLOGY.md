@@ -228,6 +228,79 @@ choice depends on what's being measured:
 
 ---
 
+## Adversarial test set
+
+A small, hand-reviewed corpus of text-to-SQL questions chosen for
+*signal density*: each example targets a specific failure mode that
+real models commonly miss. Spider and BIRD's headline accuracy numbers
+average over thousands of mostly-easy queries; the adversarial set
+inverts that — fewer examples, higher per-example diagnostic value.
+
+### Categories
+
+Each example is tagged with one of seven categories, documented in
+`CATEGORIES_DOCUMENTED`:
+
+| Category | What it exercises |
+|---|---|
+| `schema_perturbation` | The question's natural-language entity doesn't match the schema identifier exactly (`customer` vs `user_id`). Tests entity-resolution. |
+| `lexical_trap` | The question contains words that *look* like SQL constructs (`count`, `sum`, `order`) but are used in their natural sense. Tests literal-vs-keyword disambiguation. |
+| `ambiguous_quantifier` | Vague comparators like `top`, `best`, `most popular` — multiple ranking columns are plausible. Tests whether the model picks a sensible default and writes the correct ranking SQL. |
+| `implicit_join` | The question doesn't name the joining table; the gold SQL must traverse it. Tests schema-graph reasoning. |
+| `null_semantics` | Distinguishing "no rows" from "rows where the column is NULL". Tests SQL three-valued-logic correctness. |
+| `date_arithmetic` | "Last full quarter", "this year", relative dates. Tests temporal reasoning over a reference date. |
+| `negation` | "Never", "no", "without". Tests `NOT IN` / `NOT EXISTS` / `LEFT JOIN+IS NULL` rather than dropping the negation. |
+
+The category list is intentionally small (seven) so each category gets
+enough examples (~5 minimum) to produce a useful per-category accuracy
+breakdown without exploding the human review burden.
+
+### Pipeline (draft → review → verify → commit)
+
+1. **Draft** (`scripts/draft_adversarial.py`) — uses a strong model
+   (default: `claude-sonnet-4-6`) with a category-specific hint to
+   produce N candidate (question, gold_sql, rationale) triples for one
+   target db_id. Output goes to a *staging* JSONL the human reviews
+   next; never directly to the committed dataset.
+2. **Review** (`scripts/review_adversarial.py`) — for each candidate:
+   - Runs the gold SQL against the actual SQLite via Phase-1
+     `execute()`. **Auto-rejects** if the gold doesn't execute (timeout,
+     syntax error, unknown table). The auto-reject reason is logged.
+   - Otherwise presents question + gold + a result preview and asks
+     the human y/n.
+3. **Commit** — accepted examples are appended to
+   `data/adversarial/spider_adversarial.jsonl` with stable IDs of the
+   form `adv_<db_id>_<category>_<seq:04d>`. Rejected candidates and
+   reasons go to a sibling `_rejected.jsonl` for audit.
+
+### What's seeded today vs. what's a maintainer task
+
+- **Seeded today:** five hand-curated examples against `tiny.sqlite`
+  at `tests/fixtures/tiny_adversarial.jsonl`. They cover five distinct
+  categories, all five gold queries execute, and they're loader-
+  tested. The seed exists to demonstrate the pipeline; it's not the
+  headline corpus.
+- **Maintainer task:** the ≥40-example Spider adversarial set, which
+  requires Spider data on disk + API keys for drafting. Run the draft
+  + review pipeline once per category × db_id pair; the JSONL gets
+  committed to `data/adversarial/spider_adversarial.jsonl`.
+
+### What we don't pretend the adversarial set tells us
+
+- It's not representative of Spider's distribution. Aggregating EA
+  over Spider dev *and* the adversarial set blends two different
+  populations and produces a number that's hard to interpret. Report
+  Spider EA, BIRD EA, and adversarial EA *separately*.
+- Forty examples is a small sample. Per-category numbers have wide
+  confidence intervals and should be reported with them. A model
+  scoring 3/5 on `null_semantics` is not meaningfully different from
+  one scoring 2/5; both tell you "this model probably can't reliably
+  distinguish IS NULL from = NULL".
+- It doesn't catch *new* failure modes — only the ones already
+  enumerated. Treat it as a regression catcher, not a discovery tool.
+
+---
+
 ## Statistical reporting
 
 A point estimate without an interval is a lie of precision. The eval
