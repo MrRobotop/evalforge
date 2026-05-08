@@ -41,3 +41,5 @@ data/bird/
 
 # Claude Code per-machine settings (only project-shared ones are committed)
 .claude/settings.local.json
+
+.cache/evalforge/
