@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import litellm
 import pytest
 
 from evalforge.adapters._concurrency import _reset_for_tests as _reset_concurrency
@@ -202,3 +203,47 @@ async def test_cache_miss_when_any_keyed_field_differs(
     assert a.text == "first"
     assert b.text == "second"
     assert b.cached is False
+
+
+def _rate_limit_error(message: str = "rate limited") -> litellm.RateLimitError:
+    # litellm.RateLimitError signature varies by version; the cheapest
+    # construction that works across recent versions is via the parent
+    # APIError-style message-only kwargs.
+    return litellm.RateLimitError(
+        message=message,
+        llm_provider="openai",
+        model="gpt-4o-mini",
+    )
+
+
+@pytest.mark.fast
+async def test_retry_on_transient_error_then_success(
+    monkeypatch: pytest.MonkeyPatch, tmp_cache: ResponseCache
+) -> None:
+    # Speed up the test: tenacity's wait_exponential(min=1) would add seconds
+    # of sleep across retries. Patch tenacity's sleep to be a no-op.
+    monkeypatch.setattr(
+        "evalforge.adapters.litellm_adapter.litellm.acompletion",
+        _AcompletionStub(
+            responses=[
+                _rate_limit_error(),
+                _rate_limit_error(),
+                _ok_response(text="finally"),
+            ]
+        ),
+    )
+    monkeypatch.setattr("tenacity.nap.time.sleep", lambda *_: None)
+    monkeypatch.setattr("asyncio.sleep", _async_noop)
+
+    adapter = LiteLLMAdapter("gpt-4o-mini", cache=tmp_cache)
+    response = await adapter.complete("ping")
+
+    assert response.text == "finally"
+    # Stub should have been invoked exactly 3 times.
+    stub = litellm.acompletion  # type: ignore[assignment]
+    assert isinstance(stub, _AcompletionStub)
+    assert stub.cursor == 3
+
+
+async def _async_noop(*_args: object, **_kwargs: object) -> None:
+    return None
