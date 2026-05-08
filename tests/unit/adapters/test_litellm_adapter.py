@@ -161,3 +161,44 @@ async def test_passes_through_temperature_max_tokens_seed(
     assert kwargs["max_tokens"] == 512
     assert kwargs["seed"] == 42
     assert kwargs["model"] == "gpt-4o-mini"
+
+
+@pytest.mark.fast
+async def test_cache_hit_on_identical_call(
+    monkeypatch: pytest.MonkeyPatch, tmp_cache: ResponseCache
+) -> None:
+    stub = _AcompletionStub(responses=[_ok_response(text="pong")])
+    monkeypatch.setattr("litellm.acompletion", stub)
+
+    adapter = LiteLLMAdapter("gpt-4o-mini", cache=tmp_cache)
+
+    first = await adapter.complete("ping", system="be terse", seed=42)
+    second = await adapter.complete("ping", system="be terse", seed=42)
+
+    # acompletion must have been called exactly once.
+    assert len(stub.calls) == 1
+
+    # Both responses carry the same text and cost; only `cached` differs.
+    assert first.text == second.text == "pong"
+    assert first.cost_usd == second.cost_usd
+    assert first.cached is False
+    assert second.cached is True
+    assert second.latency_ms < 50.0
+
+
+@pytest.mark.fast
+async def test_cache_miss_when_any_keyed_field_differs(
+    monkeypatch: pytest.MonkeyPatch, tmp_cache: ResponseCache
+) -> None:
+    stub = _AcompletionStub(responses=[_ok_response(text="first"), _ok_response(text="second")])
+    monkeypatch.setattr("litellm.acompletion", stub)
+
+    adapter = LiteLLMAdapter("gpt-4o-mini", cache=tmp_cache)
+
+    a = await adapter.complete("ping")
+    b = await adapter.complete("ping", temperature=0.7)  # different temp
+
+    assert len(stub.calls) == 2
+    assert a.text == "first"
+    assert b.text == "second"
+    assert b.cached is False
