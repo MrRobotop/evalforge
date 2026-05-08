@@ -301,6 +301,64 @@ breakdown without exploding the human review burden.
 
 ---
 
+## The orchestrator (`evalforge run`)
+
+The orchestrator is the layer that ties everything together: load
+examples, render the generation prompt, call models, score with
+metrics, optionally run judges, persist Results to disk, and (when
+configured) log to MLflow. One YAML config = one run; same config +
+same seed + same dataset = same numbers.
+
+### Determinism is the north star
+
+- **Examples** are sampled with `random.Random(seed).sample(...)`. The
+  same seed always returns the same subset.
+- **Per-example tasks** run concurrently and complete out of order, but
+  the final `list[Result]` is sorted by `(model_id, example_id)` before
+  it's written to disk or logged. Same byte-identical JSONL on every
+  run.
+- **The disk cache (Phase 3) is the resumability layer.** A re-run with
+  the same config rehydrates from the cache; only fresh examples cost
+  money. `Result.cached` is preserved end-to-end so the cost dashboard
+  can split spend into "this run" vs "lifetime".
+
+### Cost transparency
+
+A `rich` progress bar tickers running cost per-example so a runaway run
+gets noticed at $0.50, not $50. The `on_progress(completed, total,
+cost_usd)` callback is part of the orchestrator's public API; CLIs and
+notebooks both bind to it. Total cost in reports skips `None` values
+(missing pricing entries) rather than zeroing them — that's truth-
+preserving but biased downward when pricing data is incomplete; the
+`cached_fraction` metric is logged alongside so dashboards can show
+"this run added $X" vs "this run reused $Y of cached responses".
+
+### What gets logged where
+
+- **`results.jsonl`** (artifact, always written) — one Result row per
+  (example, model). The audit trail. Even when MLflow is disabled, this
+  file is written to disk because reproducibility doesn't depend on a
+  tracking server.
+- **MLflow run params** — every config field as a string-typed param.
+  Lets the MLflow UI's "compare runs" view diff two runs by config.
+- **MLflow run metrics** — per-`(model_id, metric_name)` mean keyed as
+  `"<model_id>/<metric_name>"`, plus `total_cost_usd` and
+  `cached_fraction`. Bootstrap CIs are NOT logged here; they live in
+  the stats layer (Phase 8).
+- **MLflow artifacts** — the `results.jsonl` and (when supplied) the
+  rendered config YAML. The raw rows are the only thing that can
+  reproduce derived numbers.
+
+### Generation prompt is versioned, like everything else
+
+Every Result records the `prompt_version` (e.g. `generation.v1`). When
+a prompt edit shifts accuracy by a percentage point, the version string
+makes attribution clean — no detective work needed to figure out
+whether a kappa or accuracy delta came from the model, the prompt, the
+dataset, or the metrics.
+
+---
+
 ## Statistical reporting
 
 A point estimate without an interval is a lie of precision. The eval

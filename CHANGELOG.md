@@ -22,6 +22,13 @@ All notable changes to this project will be documented here. Format follows [Kee
 - Phase 6 — Adversarial test infrastructure: `AdversarialExample` Pydantic + `load_adversarial_set` (warns on undocumented categories, errors on duplicate IDs); `scripts/draft_adversarial.py` (LLM-drafted candidates per category × db_id) and `scripts/review_adversarial.py` (interactive accept/reject with auto-reject on gold-SQL execution failure).
 - Hand-curated 5-example seed at `tests/fixtures/tiny_adversarial.jsonl` covering schema_perturbation, implicit_join, negation, null_semantics, ambiguous_quantifier — all gold queries verified to execute against `tiny.sqlite` by an integration test.
 - METHODOLOGY.md updated with the adversarial-set methodology, category catalog, and explicit caveats on what the small-sample numbers do and don't tell you.
+- Phase 7 — Orchestrator: `RunConfig` Pydantic + YAML loader (cross-field validation), `Result` Pydantic + aggregation helpers, `Orchestrator` async run loop with deterministic sampling and progress callbacks, `MockAdapter` (shipped in `src/`) for dry-runs without API keys, MLflow tracking (params + metrics + JSONL artifact + run-id stamping), versioned `generation.v1` prompt + `extract_sql` post-processor.
+- `evalforge` console-script entry point (registered in `pyproject.toml`) with `evalforge run --config path.yaml [--limit N]` and a rich progress bar that surfaces running cost.
+- `configs/experiments/baseline.yaml` — Spider dev / 100 sampled examples / two cheap models / EA+ESM+Component metrics; reproducible via `evalforge run --config configs/experiments/baseline.yaml`.
+- METHODOLOGY.md updated with the orchestrator's determinism, cost-transparency, and per-run-vs-lifetime accounting principles.
+
+### Notes
+- `litellm_adapter.py` resolves `ResponseCache` lazily (module-level helper) to break a real circular import that surfaces only when downstream code imports `evalforge.runner.prompts` before importing `evalforge.adapters`.
 
 ### Dependencies
 - Added `sqlparse>=0.5`.
