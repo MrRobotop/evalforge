@@ -139,3 +139,76 @@ def test_cost_quality_page_imports_without_results(
 ) -> None:
     monkeypatch.setenv("EVALFORGE_RESULTS_JSONL", str(tmp_path / "missing.jsonl"))
     _import_page("evalforge.reporting.pages.02_Cost_Quality")
+
+
+def _two_model_jsonl(path: Path) -> None:
+    rows = []
+    for i in range(4):
+        rows.append(
+            _result(
+                example_id=f"e{i}",
+                model_id="m1",
+                metric_scores={
+                    "execution_accuracy": float(i % 2 == 0),
+                    "component_match": 0.5 + 0.05 * i,
+                },
+            )
+        )
+        rows.append(
+            _result(
+                example_id=f"e{i}",
+                model_id="m2",
+                metric_scores={
+                    "execution_accuracy": float(i % 3 == 0),
+                    "component_match": 0.4 + 0.05 * i,
+                },
+            )
+        )
+    path.write_text("\n".join(json.dumps(r.model_dump(), default=str) for r in rows))
+
+
+@pytest.mark.fast
+def test_compare_models_page_imports_with_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = tmp_path / "r.jsonl"
+    _two_model_jsonl(p)
+    monkeypatch.setenv("EVALFORGE_RESULTS_JSONL", str(p))
+    _import_page("evalforge.reporting.pages.03_Compare_Models")
+
+
+@pytest.mark.fast
+def test_compare_models_page_imports_without_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("EVALFORGE_RESULTS_JSONL", str(tmp_path / "missing.jsonl"))
+    _import_page("evalforge.reporting.pages.03_Compare_Models")
+
+
+@pytest.mark.fast
+def test_compare_models_page_with_only_one_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Single-model JSONL — page should render a warning, not crash.
+    p = tmp_path / "r.jsonl"
+    p.write_text(json.dumps(_result().model_dump(), default=str))
+    monkeypatch.setenv("EVALFORGE_RESULTS_JSONL", str(p))
+    _import_page("evalforge.reporting.pages.03_Compare_Models")
+
+
+@pytest.mark.fast
+def test_drill_down_page_imports_with_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = tmp_path / "r.jsonl"
+    _two_model_jsonl(p)
+    monkeypatch.setenv("EVALFORGE_RESULTS_JSONL", str(p))
+    _import_page("evalforge.reporting.pages.04_Drill_Down")
+
+
+@pytest.mark.fast
+def test_drill_down_page_imports_without_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("EVALFORGE_RESULTS_JSONL", str(tmp_path / "missing.jsonl"))
+    _import_page("evalforge.reporting.pages.04_Drill_Down")
