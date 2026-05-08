@@ -13,6 +13,7 @@ import os
 import warnings
 from collections import defaultdict
 from pathlib import Path
+from typing import Literal
 
 from evalforge.data.schema import EvalExample
 
@@ -23,7 +24,7 @@ def _data_root() -> Path:
 
 def _load_dev(
     *,
-    dataset_name: str,
+    dataset_name: Literal["spider", "bird"],
     dev_json: Path,
     db_root: Path,
     sql_field: str,
@@ -50,19 +51,19 @@ def _load_dev(
         if not db_id:
             warnings.warn(
                 f"{dataset_name} example {idx}: missing db_id; skipping",
-                stacklevel=2,
+                stacklevel=3,
             )
             continue
         if not gold_sql:
             warnings.warn(
                 f"{dataset_name} example {idx} ({db_id}): empty gold SQL; skipping",
-                stacklevel=2,
+                stacklevel=3,
             )
             continue
         if not question:
             warnings.warn(
                 f"{dataset_name} example {idx} ({db_id}): empty question; skipping",
-                stacklevel=2,
+                stacklevel=3,
             )
             continue
 
@@ -70,7 +71,7 @@ def _load_dev(
         if not db_path.exists():
             warnings.warn(
                 f"{dataset_name} example {idx} ({db_id}): db file missing at {db_path}; skipping",
-                stacklevel=2,
+                stacklevel=3,
             )
             continue
 
@@ -84,7 +85,7 @@ def _load_dev(
                 db_id=db_id,
                 gold_sql=gold_sql,
                 difficulty=str(difficulty),
-                dataset_name=dataset_name,  # type: ignore[arg-type]
+                dataset_name=dataset_name,
                 evidence=evidence,
                 db_path=db_path,
             )
