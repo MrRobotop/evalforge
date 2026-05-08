@@ -1,0 +1,19 @@
+# evalforge model pricing — $ per 1M tokens
+# Last updated: 2026-05-08
+# Maintainer: keep in sync with provider pricing pages.
+#
+# Models without an entry here yield cost_usd=None on the response and a
+# one-time UserWarning. Local models are listed at $0/M with the comment
+# "local" so the runner still reports token counts uniformly.
+
+gpt-4o-mini: {input: 0.150, output: 0.600}
+gpt-4o:      {input: 2.500, output: 10.000}
+
+claude-haiku-4-5-20251001: {input: 1.000, output: 5.000}
+claude-sonnet-4-6:         {input: 3.000, output: 15.000}
+claude-opus-4-7:           {input: 15.000, output: 75.000}
+
+groq/llama-3.3-70b-versatile: {input: 0.590, output: 0.790}
+
+# local
+ollama/qwen2.5-coder:32b: {input: 0.0, output: 0.0}
