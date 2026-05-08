@@ -32,6 +32,12 @@ All notable changes to this project will be documented here. Format follows [Kee
 - Phase 9 — Streamlit dashboard: pure-function data layer (`load_results_jsonl`, `summarize_run`, `cost_quality_points`, `compare_models` with paired-or-fail, `regression_diff`, `judge_agreement_matrix`, `filter_results`) with full unit-test coverage, plus six Streamlit pages (Overview, Cost/Quality, Compare Models, Drill Down, Judge Calibration, Regression Tracker) that smoke-test cleanly via env-var-injected fixtures.
 - `make dashboard` target launches the dashboard via `streamlit run src/evalforge/reporting/dashboard.py`.
 - METHODOLOGY.md gains a "dashboard" section explaining the thin-pages-on-tested-data-layer split and why each page enforces methodological honesty (method-labelled CIs, paired-or-fail comparisons, small-n warnings, missing-pricing exclusion).
+- Phase 9 polish — UI/UX pass on every dashboard page. Shared `_ui.py` formatting + glossary helpers (consistent number formatting; `kappa_band` / `delta_color` / `fmt_p_value` / etc.) so the dashboard's vocabulary stays consistent across pages. Each page now leads with **headline cards** (best EA, cheapest model, top regression count, best judge), followed by sortable tables marked with frontier / winner / band emojis (🥇 🏁 🔴 🟢), color-coded delta legends, and per-page glossary expanders that explain the technical terms (kappa, McNemar, paired bootstrap, percentile bootstrap, Wilson, Pareto frontier).
+- Drill Down: searchable example picker, active-filter chips, side-by-side gold/predicted SQL with a unified-diff expander, and a lazily-loaded schema panel showing the example's `CREATE TABLE` statements.
+- Compare Models: verdict banner ("✅ A wins", "✅ B wins", "⚖️ inconclusive") with the test name + p-value or CI; 2x2 contingency grid for binary metrics.
+- Regression Tracker: total-mover headline (newly failed vs newly passed across all model/metric slices), per-model expanders sorted by regression count, color-coded delta legend.
+- Judge Calibration: best-judge card with kappa-band classification, sorted-by-kappa-desc table, ranked heatmap.
+- Pareto SVG is `@st.cache_data`-keyed on the points payload so it doesn't regenerate every render.
 
 ### Notes
 - `litellm_adapter.py` resolves `ResponseCache` lazily (module-level helper) to break a real circular import that surfaces only when downstream code imports `evalforge.runner.prompts` before importing `evalforge.adapters`.
