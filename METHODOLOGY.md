@@ -146,6 +146,88 @@ That's an actionable insight for prompt engineering or fine-tuning;
 
 ---
 
+## LLM-as-Judge with calibration
+
+Most LLM-judge implementations skip the calibration step and report a
+single agreement number (or worse, no number at all). evalforge's
+position is that an uncalibrated judge is an opinion, not a metric —
+its number can shift by 0.1+ kappa just from a prompt edit, and a
+reader has no way to tell whether a headline accuracy is reflecting
+the model or the judge.
+
+### What the judge measures
+
+The judge answers one question per example: *"is this predicted SQL
+semantically correct given the question, the gold SQL, and the
+schema?"* Outputs a `JudgeVerdict` with three possible `correct`
+values:
+
+- `True` / `False`: a confident call.
+- `None`: the judge **abstained**. Used when the LLM's response can't
+  be parsed, when the response is out of contract, or when an
+  ensemble's votes tie. Abstentions are dropped from agreement
+  computations and reported separately as the abstention rate.
+  Treating abstention as `False` would silently bias kappa downward
+  and is the methodological mistake calibration exists to prevent.
+
+### Three prompt variants × two-or-more models
+
+The calibration script evaluates a Cartesian product of prompt
+templates (`zero_shot.v1`, `rubric.v1`, `few_shot.v1`) and judge
+models. Every `JudgeVerdict` carries the exact `prompt_version` used,
+so kappa shifts can be attributed to prompt vs model vs dataset.
+
+Per-config we report:
+
+- **Cohen's kappa** vs human labels — chance-corrected agreement,
+  the headline.
+- **Percent agreement** — naive baseline, useful for showing how much
+  of the headline is "actual signal" vs "lucky alignment".
+- **False-positive rate** (judge says correct, human says incorrect)
+  and **false-negative rate** (judge says incorrect, human says
+  correct). FPR is the dangerous one — a judge that hallucinates
+  agreement inflates the headline accuracy. FNR is recoverable in
+  error analysis.
+- **Abstention rate** — a judge that abstains 50% of the time and
+  agrees perfectly on the rest is *not* a good judge.
+
+The recommended config is the one with the highest kappa among
+configurations with abstention rate below ~10%. Below kappa 0.6 we
+treat the judge as not yet trustworthy and flag the result honestly
+rather than ship the number.
+
+### Cold-start calibration via gold-perturbation
+
+The `scripts/build_calibration_set.py` CLI lets a human label 50
+examples in roughly 30 minutes without needing a model run on disk.
+Half the items present the gold SQL as the "predicted" SQL (likely
+labelled correct); the other half present a perturbed version (likely
+labelled incorrect, but the user judges). Perturbations include
+flipping comparison operators, dropping a SELECT column, replacing
+`count(*)` with `count(1)` (a near-equivalent that exercises judge
+robustness to subtle differences), and appending an always-false
+predicate.
+
+The labelled JSONL goes to `data/calibration/` and is committed — the
+labelling time is the value, and once committed everyone can re-run
+`run_judge_calibration.py` on the same labels with new judges.
+
+### Ensemble tie-break is a research choice, not a default
+
+`EnsembleJudge(tie_break=...)` exposes three options because the right
+choice depends on what's being measured:
+
+- `"abstain"` (default for calibration): two-judge ties produce
+  `None`. Keeps kappa honest by surfacing genuine model-disagreement
+  cases for human review.
+- `"incorrect"` (recommended for headline accuracy): conservative.
+  Prefers false negatives over false positives so the reported
+  accuracy doesn't get inflated by knife-edge cases.
+- `"correct"`: lenient. Use only when missing a true positive is more
+  costly than counting a borderline one.
+
+---
+
 ## Statistical reporting
 
 A point estimate without an interval is a lie of precision. The eval

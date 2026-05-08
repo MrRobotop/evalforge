@@ -16,6 +16,9 @@ All notable changes to this project will be documented here. Format follows [Kee
 - Phase 4 — Programmatic metrics: `MetricResult` Pydantic model + `Metric` protocol, `ExecutionAccuracyMetric` (binary; categorized failure classes via `details.error_class`), `ExactSetMatchMetric` (paren-aware projection sort + comment/alias/whitespace canonicalization), `ComponentMatchMetric` (per-clause F1 over SELECT/WHERE/GROUP BY/HAVING/ORDER BY; vacuous-match exclusion).
 - Hypothesis property tests for metric reflexivity and symmetry.
 - `METHODOLOGY.md` documenting what each metric measures, known limitations, and the project's approach to statistical reporting.
+- Phase 5 — LLM-as-Judge with calibration: `Judge` ABC + `JudgeVerdict` (with abstain semantics), three versioned prompt templates (zero-shot, rubric, few-shot), `LLMJudge` with defensive JSON extraction, `EnsembleJudge` with configurable tie-break, `cohens_kappa` + `JudgeAgreement` with abstention accounting and FP/FN rates.
+- `scripts/build_calibration_set.py` (interactive cold-start labeling via gold perturbations) and `scripts/run_judge_calibration.py` (multi-config judge run with markdown report).
+- METHODOLOGY.md updated with the LLM-as-Judge + calibration methodology.
 
 ### Dependencies
 - Added `sqlparse>=0.5`.
