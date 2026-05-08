@@ -247,3 +247,50 @@ async def test_retry_on_transient_error_then_success(
 
 async def _async_noop(*_args: object, **_kwargs: object) -> None:
     return None
+
+
+def _auth_error() -> litellm.AuthenticationError:
+    return litellm.AuthenticationError(
+        message="bad key",
+        llm_provider="openai",
+        model="gpt-4o-mini",
+    )
+
+
+@pytest.mark.fast
+async def test_non_retryable_error_propagates(
+    monkeypatch: pytest.MonkeyPatch, tmp_cache: ResponseCache
+) -> None:
+    stub = _AcompletionStub(responses=[_auth_error(), _ok_response()])
+    monkeypatch.setattr("litellm.acompletion", stub)
+
+    adapter = LiteLLMAdapter("gpt-4o-mini", cache=tmp_cache)
+
+    with pytest.raises(litellm.AuthenticationError):
+        await adapter.complete("ping")
+
+    # Stub called exactly once — no retries.
+    assert stub.cursor == 1
+
+
+@pytest.mark.fast
+async def test_non_retryable_error_does_not_write_to_cache(
+    monkeypatch: pytest.MonkeyPatch, tmp_cache: ResponseCache
+) -> None:
+    stub = _AcompletionStub(responses=[_auth_error()])
+    monkeypatch.setattr("litellm.acompletion", stub)
+
+    adapter = LiteLLMAdapter("gpt-4o-mini", cache=tmp_cache)
+    with pytest.raises(litellm.AuthenticationError):
+        await adapter.complete("ping")
+
+    # Cache must be empty for this key.
+    key = ResponseCache.make_key(
+        model_id="gpt-4o-mini",
+        system=None,
+        prompt="ping",
+        temperature=0.0,
+        max_tokens=1024,
+        seed=None,
+    )
+    assert tmp_cache.get(key) is None
