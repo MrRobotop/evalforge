@@ -274,6 +274,134 @@ def compare_models(
     )
 
 
+class RegressionDelta(BaseModel):
+    """One model's baseline-vs-candidate delta on one metric."""
+
+    model_id: str
+    metric_name: str
+    n_paired: int
+    baseline_mean: float
+    candidate_mean: float
+    delta: float  # candidate - baseline
+    newly_failed_examples: list[str]  # baseline correct, candidate wrong
+    newly_passed_examples: list[str]  # baseline wrong, candidate correct
+
+    model_config = ConfigDict(frozen=True)
+
+
+def regression_diff(
+    *,
+    baseline: Sequence[Result],
+    candidate: Sequence[Result],
+    metric_name: str = "execution_accuracy",
+) -> list[RegressionDelta]:
+    """Diff candidate against baseline by ``(model_id, example_id)``.
+
+    For binary metrics, ``newly_failed_examples`` is the regression
+    pane: examples the baseline got right but candidate got wrong.
+    For continuous metrics, ``newly_failed`` is empty (the comparison
+    threshold is undefined); only the per-model mean delta is
+    populated. Models present in only one of the runs are skipped.
+    """
+    by_model_baseline: dict[str, dict[str, Result]] = {}
+    by_model_candidate: dict[str, dict[str, Result]] = {}
+    for r in baseline:
+        by_model_baseline.setdefault(r.model_id, {})[r.example_id] = r
+    for r in candidate:
+        by_model_candidate.setdefault(r.model_id, {})[r.example_id] = r
+
+    out: list[RegressionDelta] = []
+    for model_id in sorted(set(by_model_baseline) & set(by_model_candidate)):
+        b_by_id = by_model_baseline[model_id]
+        c_by_id = by_model_candidate[model_id]
+        paired_ids = sorted(set(b_by_id) & set(c_by_id))
+        if not paired_ids:
+            continue
+
+        b_scores: list[float] = []
+        c_scores: list[float] = []
+        newly_failed: list[str] = []
+        newly_passed: list[str] = []
+        is_binary = is_binary_metric(metric_name)
+        for ex_id in paired_ids:
+            b_score = b_by_id[ex_id].metric_scores.get(metric_name)
+            c_score = c_by_id[ex_id].metric_scores.get(metric_name)
+            if b_score is None or c_score is None:
+                continue
+            b_scores.append(b_score)
+            c_scores.append(c_score)
+            if is_binary:
+                if b_score >= 1.0 and c_score < 1.0:
+                    newly_failed.append(ex_id)
+                elif b_score < 1.0 and c_score >= 1.0:
+                    newly_passed.append(ex_id)
+
+        if not b_scores:
+            continue
+        b_mean = sum(b_scores) / len(b_scores)
+        c_mean = sum(c_scores) / len(c_scores)
+        out.append(
+            RegressionDelta(
+                model_id=model_id,
+                metric_name=metric_name,
+                n_paired=len(b_scores),
+                baseline_mean=b_mean,
+                candidate_mean=c_mean,
+                delta=c_mean - b_mean,
+                newly_failed_examples=newly_failed,
+                newly_passed_examples=newly_passed,
+            )
+        )
+    return out
+
+
+def judge_agreement_matrix(
+    rows: Sequence[dict[str, object]],
+    *,
+    judge_field: str = "judge_verdicts",
+    label_field: str = "human_label",
+) -> tuple[list[str], list[list[float]]]:
+    """Compute Cohen's kappa for each judge_id present in ``rows``.
+
+    Each row has ``human_label: bool`` and ``judge_verdicts: list[dict]``
+    where each verdict has ``judge_id`` and ``correct: bool | None``.
+    Returns ``(judge_ids, matrix)`` where ``matrix`` is a
+    ``len(judge_ids) x 1`` list-of-lists with kappa-vs-human in each
+    cell. Output is shaped this way so the existing
+    ``plot_judge_agreement_matrix`` helper can render it without an
+    adapter.
+
+    Abstaining verdicts (``correct is None``) are dropped per judge,
+    matching ``evaluate_judge``'s contract.
+    """
+    from evalforge.metrics.agreement import cohens_kappa
+
+    judge_ids: list[str] = []
+    judge_to_pairs: dict[str, list[tuple[bool, bool]]] = {}
+    for row in rows:
+        human = bool(row.get(label_field))
+        for verdict in row.get(judge_field, []) or []:  # type: ignore[union-attr]
+            jid = str(verdict.get("judge_id", ""))
+            call = verdict.get("correct")
+            if call is None:
+                continue
+            if jid not in judge_to_pairs:
+                judge_ids.append(jid)
+                judge_to_pairs[jid] = []
+            judge_to_pairs[jid].append((bool(call), human))
+
+    matrix = [
+        [
+            cohens_kappa(
+                [p[0] for p in judge_to_pairs[j]],
+                [p[1] for p in judge_to_pairs[j]],
+            )
+        ]
+        for j in judge_ids
+    ]
+    return judge_ids, matrix
+
+
 def filter_results(
     results: Sequence[Result],
     *,

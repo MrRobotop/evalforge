@@ -212,3 +212,81 @@ def test_drill_down_page_imports_without_results(
 ) -> None:
     monkeypatch.setenv("EVALFORGE_RESULTS_JSONL", str(tmp_path / "missing.jsonl"))
     _import_page("evalforge.reporting.pages.04_Drill_Down")
+
+
+@pytest.mark.fast
+def test_judge_calibration_page_imports_without_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("EVALFORGE_CALIBRATION_JSONL", str(tmp_path / "missing.jsonl"))
+    _import_page("evalforge.reporting.pages.05_Judge_Calibration")
+
+
+@pytest.mark.fast
+def test_judge_calibration_page_imports_with_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = tmp_path / "cal.jsonl"
+    rows = [
+        {
+            "human_label": True,
+            "judge_verdicts": [
+                {"judge_id": "gpt-4o-mini+rubric.v1", "correct": True},
+            ],
+        },
+        {
+            "human_label": False,
+            "judge_verdicts": [
+                {"judge_id": "gpt-4o-mini+rubric.v1", "correct": False},
+            ],
+        },
+        {
+            "human_label": True,
+            "judge_verdicts": [
+                {"judge_id": "gpt-4o-mini+rubric.v1", "correct": False},
+            ],
+        },
+        {
+            "human_label": False,
+            "judge_verdicts": [
+                {"judge_id": "gpt-4o-mini+rubric.v1", "correct": True},
+            ],
+        },
+    ]
+    p.write_text("\n".join(json.dumps(r) for r in rows))
+    monkeypatch.setenv("EVALFORGE_CALIBRATION_JSONL", str(p))
+    _import_page("evalforge.reporting.pages.05_Judge_Calibration")
+
+
+@pytest.mark.fast
+def test_regression_tracker_page_without_baseline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = tmp_path / "candidate.jsonl"
+    p.write_text(json.dumps(_result().model_dump(), default=str))
+    monkeypatch.setenv("EVALFORGE_RESULTS_JSONL", str(p))
+    monkeypatch.setenv("EVALFORGE_BASELINE_RESULTS_JSONL", str(tmp_path / "no_baseline.jsonl"))
+    _import_page("evalforge.reporting.pages.06_Regression_Tracker")
+
+
+@pytest.mark.fast
+def test_regression_tracker_page_with_both_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = tmp_path / "baseline.jsonl"
+    cand = tmp_path / "candidate.jsonl"
+    base_rows = [
+        _result(example_id=f"e{i}", model_id="m1", metric_scores={"execution_accuracy": 1.0})
+        for i in range(3)
+    ]
+    cand_rows = [
+        _result(
+            example_id=f"e{i}", model_id="m1", metric_scores={"execution_accuracy": float(i != 1)}
+        )
+        for i in range(3)
+    ]
+    base.write_text("\n".join(json.dumps(r.model_dump(), default=str) for r in base_rows))
+    cand.write_text("\n".join(json.dumps(r.model_dump(), default=str) for r in cand_rows))
+    monkeypatch.setenv("EVALFORGE_RESULTS_JSONL", str(cand))
+    monkeypatch.setenv("EVALFORGE_BASELINE_RESULTS_JSONL", str(base))
+    _import_page("evalforge.reporting.pages.06_Regression_Tracker")

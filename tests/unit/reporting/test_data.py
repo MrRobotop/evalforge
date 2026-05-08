@@ -426,3 +426,146 @@ def test_cost_quality_point_is_frozen() -> None:
     p = CostQualityPoint(model_id="m", n=1, mean_ea=0.5, mean_cost_usd=0.0, mean_latency_ms=1.0)
     with pytest.raises(ValidationError):
         p.mean_ea = 1.0  # type: ignore[misc]
+
+
+# ---------- regression_diff ----------
+
+
+@pytest.mark.fast
+def test_regression_diff_per_model_means() -> None:
+    from evalforge.reporting.data import regression_diff
+
+    baseline = [
+        _result(example_id=f"e{i}", model_id="m1", metric_scores={"execution_accuracy": 1.0})
+        for i in range(4)
+    ]
+    candidate = [
+        _result(
+            example_id=f"e{i}",
+            model_id="m1",
+            metric_scores={"execution_accuracy": float(i % 2 == 0)},
+        )
+        for i in range(4)
+    ]
+    [d] = regression_diff(baseline=baseline, candidate=candidate)
+    assert d.model_id == "m1"
+    assert d.baseline_mean == 1.0
+    assert d.candidate_mean == 0.5
+    assert d.delta == pytest.approx(-0.5)
+    # Half the examples regressed (e1, e3 went 1->0); none newly passed.
+    assert set(d.newly_failed_examples) == {"e1", "e3"}
+    assert d.newly_passed_examples == []
+
+
+@pytest.mark.fast
+def test_regression_diff_skips_models_only_in_one_run() -> None:
+    from evalforge.reporting.data import regression_diff
+
+    baseline = [_result(example_id="e1", model_id="m1")]
+    candidate = [_result(example_id="e1", model_id="m2")]
+    assert regression_diff(baseline=baseline, candidate=candidate) == []
+
+
+@pytest.mark.fast
+def test_regression_diff_continuous_metric_no_pass_fail_lists() -> None:
+    from evalforge.reporting.data import regression_diff
+
+    baseline = [
+        _result(example_id=f"e{i}", model_id="m1", metric_scores={"component_match": 0.5})
+        for i in range(3)
+    ]
+    candidate = [
+        _result(example_id=f"e{i}", model_id="m1", metric_scores={"component_match": 0.4})
+        for i in range(3)
+    ]
+    [d] = regression_diff(baseline=baseline, candidate=candidate, metric_name="component_match")
+    assert d.delta == pytest.approx(-0.1)
+    assert d.newly_failed_examples == []  # not binary; pass/fail undefined
+    assert d.newly_passed_examples == []
+
+
+@pytest.mark.fast
+def test_regression_diff_finds_newly_passed() -> None:
+    from evalforge.reporting.data import regression_diff
+
+    baseline = [
+        _result(example_id=f"e{i}", model_id="m1", metric_scores={"execution_accuracy": 0.0})
+        for i in range(3)
+    ]
+    candidate = [
+        _result(example_id=f"e{i}", model_id="m1", metric_scores={"execution_accuracy": 1.0})
+        for i in range(3)
+    ]
+    [d] = regression_diff(baseline=baseline, candidate=candidate)
+    assert d.newly_failed_examples == []
+    assert set(d.newly_passed_examples) == {"e0", "e1", "e2"}
+
+
+# ---------- judge_agreement_matrix ----------
+
+
+@pytest.mark.fast
+def test_judge_agreement_matrix_one_judge_perfect() -> None:
+    from evalforge.reporting.data import judge_agreement_matrix
+
+    rows = [
+        {
+            "human_label": True,
+            "judge_verdicts": [{"judge_id": "j1", "correct": True}],
+        },
+        {
+            "human_label": False,
+            "judge_verdicts": [{"judge_id": "j1", "correct": False}],
+        },
+        {
+            "human_label": True,
+            "judge_verdicts": [{"judge_id": "j1", "correct": True}],
+        },
+        {
+            "human_label": False,
+            "judge_verdicts": [{"judge_id": "j1", "correct": False}],
+        },
+    ]
+    judges, matrix = judge_agreement_matrix(rows)
+    assert judges == ["j1"]
+    assert matrix[0][0] == pytest.approx(1.0)
+
+
+@pytest.mark.fast
+def test_judge_agreement_matrix_drops_abstentions() -> None:
+    from evalforge.reporting.data import judge_agreement_matrix
+
+    rows = [
+        {
+            "human_label": True,
+            "judge_verdicts": [
+                {"judge_id": "j1", "correct": True},
+                {"judge_id": "j2", "correct": None},  # abstain
+            ],
+        },
+        {
+            "human_label": False,
+            "judge_verdicts": [
+                {"judge_id": "j1", "correct": False},
+                {"judge_id": "j2", "correct": False},
+            ],
+        },
+    ]
+    judges, matrix = judge_agreement_matrix(rows)
+    assert set(judges) == {"j1", "j2"}
+    by_id = dict(zip(judges, matrix, strict=True))
+    # j1 has 2 paired (perfect agreement) → kappa = 1
+    assert by_id["j1"][0] == pytest.approx(1.0)
+    # j2 has only 1 paired (after abstention drop) → kappa = NaN-ish (constant)
+    import math
+
+    assert math.isnan(by_id["j2"][0])
+
+
+@pytest.mark.fast
+def test_judge_agreement_matrix_empty_rows() -> None:
+    from evalforge.reporting.data import judge_agreement_matrix
+
+    judges, matrix = judge_agreement_matrix([])
+    assert judges == []
+    assert matrix == []
