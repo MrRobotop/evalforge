@@ -40,9 +40,12 @@ def semaphore_for(provider: str, override: int | None = None) -> asyncio.Semapho
     the overridden semaphore.
     """
     if override is not None:
-        sem = asyncio.Semaphore(override)
-        _semaphores[provider] = sem
-        return sem
+        existing = _semaphores.get(provider)
+        # Only replace when the override actually changes the limit; this
+        # preserves singleton identity when the same value is set twice.
+        if existing is None or existing._value != override:
+            _semaphores[provider] = asyncio.Semaphore(override)
+        return _semaphores[provider]
     if provider not in _semaphores:
         limit = _DEFAULT_LIMITS.get(provider, _DEFAULT_LIMITS["unknown"])
         _semaphores[provider] = asyncio.Semaphore(limit)

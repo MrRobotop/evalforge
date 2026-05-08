@@ -114,3 +114,13 @@ def test_context_manager_closes(tmp_path: Path) -> None:
     # without raising and that re-opening sees the persisted entry.
     with ResponseCache(tmp_path) as cache2:
         assert cache2.get("k") == _response()
+
+
+@pytest.mark.fast
+def test_get_returns_none_for_stale_cache_entry(tmp_path: Path) -> None:
+    # Simulate schema drift: a stored entry from an older ModelResponse
+    # shape that doesn't validate against the current model.
+    cache = ResponseCache(tmp_path)
+    cache._cache.set("stale", {"some": "older shape", "missing": "fields"})
+    assert cache.get("stale") is None
+    cache.close()

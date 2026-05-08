@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from diskcache import Cache
+from pydantic import ValidationError
 
 from evalforge.adapters.base import ModelResponse
 
@@ -63,7 +64,13 @@ class ResponseCache:
         stored = self._cache.get(key)
         if stored is None:
             return None
-        return ModelResponse.model_validate(stored)
+        try:
+            return ModelResponse.model_validate(stored)
+        except ValidationError:
+            # Schema drift: the stored entry was written by a different
+            # ModelResponse shape. Treat as a miss; the caller will refetch
+            # and write a fresh entry over the stale one.
+            return None
 
     def set(self, key: str, response: ModelResponse) -> None:
         self._cache.set(key, response.model_dump())
