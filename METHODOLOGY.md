@@ -108,6 +108,11 @@ fidelity*:
 - Implicit table aliases (`FROM users u`) are not normalized; the
   alias gets baked into the canonical form.
 - Subquery SELECT projections are not sorted (only the outer one is).
+- `UNION` / `INTERSECT` / `EXCEPT` queries: only the *first* SELECT's
+  projection list is sorted; subsequent SELECTs in the compound query
+  retain their authored order. Practically harmless when predicted and
+  gold use the same union shape; surfaces as a false negative when one
+  side reorders the projections in the second SELECT.
 - Operator-equivalent expressions like `x BETWEEN 1 AND 3` vs.
   `x >= 1 AND x <= 3` score 0. (That's EA's job to catch.)
 

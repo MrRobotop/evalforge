@@ -146,3 +146,18 @@ def test_predicted_timeout_classified_as_predicted_timeout() -> None:
     assert result.score == 0.0
     assert result.details["error_class"] == "predicted_timeout"
     assert result.details["predicted_timed_out"] is True
+
+
+@pytest.mark.fast
+def test_gold_timeout_with_valid_predicted_classed_as_gold_timeout() -> None:
+    # Broken benchmark scenario: predicted finishes fine but the gold SQL
+    # itself times out. Aggregators rely on this distinct error_class to
+    # surface dataset-quality issues separately from model errors.
+    metric = ExecutionAccuracyMetric(timeout_s=0.05)
+    pred = "SELECT count(*) FROM users"
+    gold = "SELECT count(*) FROM range(0, 10000000000)"
+    result = metric(pred, gold, str(FIXTURE_DB))
+    assert result.score == 0.0
+    assert result.details["error_class"] == "gold_timeout"
+    assert result.details["gold_timed_out"] is True
+    assert result.details["predicted_timed_out"] is False
