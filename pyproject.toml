@@ -43,6 +43,9 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/rishabhpatil/evalforge"
 
+[project.scripts]
+evalforge = "evalforge.cli:cli"
+
 [dependency-groups]
 dev = [
     "pytest>=8.2",

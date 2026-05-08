@@ -1,0 +1,33 @@
+# Baseline experiment: Spider dev, 100 random examples, two cheap models.
+#
+# Reproduce with:
+#     evalforge run --config configs/experiments/baseline.yaml
+#
+# Override sample_size for a smoke run:
+#     evalforge run --config configs/experiments/baseline.yaml --limit 5
+#
+# Notes:
+# - The runner expects $EVALFORGE_DATA_ROOT to point at a directory
+#   containing spider/dev.json and spider/database/<db_id>/<db_id>.sqlite.
+#   Run scripts/download_data.py spider first if you don't have it.
+# - The disk cache (Phase 3) makes re-runs of this exact config nearly
+#   free; only fresh examples cost money.
+
+name: baseline
+seed: 42
+sample_size: 100
+dataset: spider
+models:
+  - claude-haiku-4-5-20251001
+  - gpt-4o-mini
+prompt_version: generation.v1
+metrics:
+  - execution_accuracy
+  - exact_set_match
+  - component_match
+judges: []
+timeout_s: 30.0
+mlflow:
+  enabled: true
+  tracking_uri: ./mlruns
+  experiment: text-to-sql
