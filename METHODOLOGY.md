@@ -421,6 +421,65 @@ the JSONL is the audit trail every CI bound is computed from.
 
 ---
 
+## The dashboard (`make dashboard`)
+
+A Streamlit multi-page app at `src/evalforge/reporting/dashboard.py`
+reads a results JSONL produced by `evalforge run` and offers six
+diagnostic views. The data-loading layer
+(`src/evalforge/reporting/data.py`) is pure functions, fully unit
+tested; the pages are thin renderers that depend only on those
+functions, so the *numbers* the dashboard displays are the numbers
+the tests verify.
+
+### Pages
+
+1. **Overview** — per-(model, metric) headline summaries with method-
+   labelled CIs. Wilson score for binary metrics with n < 30,
+   percentile bootstrap otherwise. Small-sample slices flagged with
+   a banner so a wide CI isn't mistaken for a confident reading.
+2. **Cost / Quality** — Pareto frontier across models on the
+   accuracy / cost / latency plane, plus the sortable per-model
+   table. Cost rows with missing pricing are excluded from the
+   cost mean (not zeroed) to keep the dashboard honest.
+3. **Compare Models** — paired comparison with method picked by the
+   metric type: McNemar's exact test for binary outcomes,
+   paired-bootstrap CI on the mean delta for continuous. **Refuses
+   to render** when the two arms scored different example sets,
+   raising an explicit error instead of silently dropping examples
+   (which would tilt the comparison).
+4. **Drill Down** — example browser with model / dataset /
+   correctness filters. Click an example to see question, gold SQL,
+   predicted SQL, per-metric details, and any judge verdicts side by
+   side.
+5. **Judge Calibration** — kappa per judge config against committed
+   human labels (from Phase 5's calibration JSONL). Abstaining
+   verdicts (`correct=None`) are excluded from kappa, matching the
+   `evaluate_judge` contract.
+6. **Regression Tracker** — diff a candidate run against a baseline
+   on `(model_id, example_id, metric)` triples. For binary metrics
+   surfaces `newly_failed` (regression) and `newly_passed` (fix)
+   example lists; for continuous metrics shows only the per-model
+   mean delta.
+
+### Why thin pages on top of a tested data layer
+
+Streamlit pages execute their bodies at import time, which makes
+them awkward to unit test. Pulling every aggregation into
+`data.py` and unit-testing those functions exhaustively means the
+pages can be smoke-tested by importing them under different
+fixtures (no Streamlit server needed) — and any regression in the
+*numbers* shows up in the data-layer tests, not in a flaky visual
+inspection of the dashboard.
+
+### Caching
+
+Each page wraps its loader in `@st.cache_data(ttl=60)` so MLflow
+reads and JSONL parses are amortized across re-renders within a
+minute. Pages compute view-specific filters fresh each render but
+never re-aggregate the underlying numbers.
+
+---
+
 ## What we don't claim
 
 - evalforge does not predict model performance on out-of-distribution

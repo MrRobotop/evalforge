@@ -29,6 +29,9 @@ All notable changes to this project will be documented here. Format follows [Kee
 - Phase 8 — Statistical analysis: `bootstrap_ci` (percentile, calibrated to ~95% coverage on synthetic data) + `wilson_ci` (preferred for binary proportions when n<30), `mcnemar_test` (exact-binomial paired binary) + `paired_bootstrap_diff` (paired continuous), `pareto_frontier` with explicit per-dimension sense to prevent silent inversion bugs.
 - SVG plot helpers in `src/evalforge/reporting/plots.py`: `plot_pareto`, `plot_metric_with_ci`, `plot_judge_agreement_matrix`. Headless `Agg` backend; SVG-only output for clean version control and resolution-independent README embedding.
 - METHODOLOGY.md "Statistical reporting" section rewritten with concrete CI/test guidance, including when to prefer Wilson over bootstrap and why Pareto sense must be explicit.
+- Phase 9 — Streamlit dashboard: pure-function data layer (`load_results_jsonl`, `summarize_run`, `cost_quality_points`, `compare_models` with paired-or-fail, `regression_diff`, `judge_agreement_matrix`, `filter_results`) with full unit-test coverage, plus six Streamlit pages (Overview, Cost/Quality, Compare Models, Drill Down, Judge Calibration, Regression Tracker) that smoke-test cleanly via env-var-injected fixtures.
+- `make dashboard` target launches the dashboard via `streamlit run src/evalforge/reporting/dashboard.py`.
+- METHODOLOGY.md gains a "dashboard" section explaining the thin-pages-on-tested-data-layer split and why each page enforces methodological honesty (method-labelled CIs, paired-or-fail comparisons, small-n warnings, missing-pricing exclusion).
 
 ### Notes
 - `litellm_adapter.py` resolves `ResponseCache` lazily (module-level helper) to break a real circular import that surfaces only when downstream code imports `evalforge.runner.prompts` before importing `evalforge.adapters`.
