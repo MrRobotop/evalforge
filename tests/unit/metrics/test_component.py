@@ -151,3 +151,34 @@ def test_no_tracked_clauses_falls_back_to_one(metric: ComponentMatchMetric) -> N
     # the fallback by passing trivially empty inputs.
     result = metric("", "", _DB)
     assert result.score == 1.0
+
+
+@pytest.mark.fast
+def test_tokenize_unknown_clause_returns_body_as_single_token() -> None:
+    # Direct exercise of the defensive fallback in _tokenize for clause
+    # names outside the tracked/handled sets. Reachable only via direct
+    # call, but kept as a guard against future bugs that route an
+    # unexpected clause through _tokenize.
+    from evalforge.metrics.component import _tokenize
+
+    assert _tokenize("limit", "10") == ["10"]
+
+
+@pytest.mark.fast
+def test_disjoint_non_empty_sets_yield_zero_f1(metric: ComponentMatchMetric) -> None:
+    # Both sides have non-empty WHERE clauses with disjoint tokens; this
+    # exercises the precision+recall==0 branch of _set_f1.
+    pred = "SELECT id FROM users WHERE a = 1 AND b = 2"
+    gold = "SELECT id FROM users WHERE c = 3 AND d = 4"
+    result = metric(pred, gold, _DB)
+    assert result.details["per_clause_f1"]["where"] == 0.0
+
+
+@pytest.mark.fast
+def test_set_f1_vacuous_match_on_two_empty_sets() -> None:
+    # The metric's main loop filters this case out before calling _set_f1,
+    # but the helper's contract still says "two empty sets are perfectly
+    # matched". Exercising it directly guards against future callers.
+    from evalforge.metrics.component import _set_f1
+
+    assert _set_f1([], []) == 1.0

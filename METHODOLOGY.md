@@ -1,0 +1,182 @@
+# evalforge — Methodology
+
+This document explains how evalforge measures text-to-SQL model
+quality, what each number means, and the limits we openly acknowledge.
+A hiring manager or downstream consumer should be able to read this
+front-to-back and know exactly what *not* to over-interpret.
+
+---
+
+## Metrics
+
+evalforge ships three programmatic metrics. They measure different
+things, and they should be reported together.
+
+### Execution Accuracy (EA) — *the headline metric*
+
+For each `(predicted_sql, gold_sql, db_path)` triple, EA scores **1.0**
+iff the predicted SQL's result set is *equivalent* to the gold SQL's
+result set under the equivalence relation defined in
+`src/evalforge/execution/compare.py`. It scores **0.0** otherwise.
+
+Equivalence is:
+
+- multiset-based when the gold SQL has no top-level `ORDER BY`,
+  positional otherwise (sqlparse-detected);
+- strict on column count, names (whitespace-stripped, case-sensitive),
+  and per-cell types;
+- lenient on float precision (`math.isclose(rel_tol=1e-6, abs_tol=1e-9)`),
+  string case (configurable), and on `NULL` (two `NULL`s match).
+
+`MetricResult.details["error_class"]` categorizes failures so an
+aggregator can split a single accuracy number into orthogonal failure
+modes:
+
+- `predicted_timeout` — predicted SQL didn't finish within the budget.
+- `predicted_error` — predicted SQL raised at parse/execute time.
+- `gold_timeout` / `gold_error` — the *benchmark* example is broken;
+  these counts are useful for filing dataset bug reports, not for
+  comparing models.
+- `wrong` — both queries executed cleanly, but their result sets
+  diverged. The exact reason (column count, cell value, row count)
+  is in `details["equivalence_reason"]`.
+
+EA is binary per example, so when aggregated it follows a binomial
+distribution. The right summary is therefore a *proportion with a
+confidence interval*, never a bare point estimate. CIs are produced
+in the stats layer (`src/evalforge/stats/`, Phase 8).
+
+#### Known EA limitations (and why we accept them)
+
+1. **Strict column-name matching.** `SELECT count(*)` and `SELECT count(1)`
+   produce the same scalar but DuckDB names the resulting columns
+   differently (`count_star()` vs `count(1)`), so EA scores them as
+   inequivalent. Spider's canonical eval ignores column names; our
+   strict-names choice surfaces *more* differences and is easier to
+   debug, but it produces a slight false-negative bias relative to
+   Spider's published numbers. Models can compensate with explicit
+   aliases (`SELECT count(*) AS n FROM ...`).
+
+2. **Multi-correct-answer queries.** Some questions admit several
+   distinct correct SQL programs that produce different result schemas
+   (e.g. ordering of two equally-valid columns). We treat
+   schema-divergent answers as wrong unless we can prove equivalence
+   cheaply. This produces a small false-negative rate, but the
+   alternative — running expensive subset/permutation checks per pair —
+   would be slow and would itself have a false-positive risk.
+
+3. **Floating-point near-equality only at scale ~1.** The canonical
+   sort key for floats rounds to 9 decimals, which is fine for typical
+   Spider values but could mis-align very large floats whose
+   tolerance windows exceed 1e-9. Out of scope for current corpora;
+   would require an O(n²) tolerance-aware bag matcher to fix.
+
+4. **Database state drift.** EA depends on the exact contents of the
+   shipped SQLite file. If the dataset is mutated, scores drift. The
+   slow integration test (`tests/slow/test_dataset_health.py`) catches
+   broken gold queries; an analogous test catching data drift would
+   require committed checksums of the DBs themselves (out of scope).
+
+### Exact Set Match (ESM) — *Spider's original syntactic metric*
+
+ESM scores 1.0 iff the two SQL strings are identical after a fixed
+canonicalization:
+
+1. Strip `--` and `/* */` comments.
+2. Strip trailing semicolons + whitespace.
+3. Lowercase.
+4. Collapse runs of whitespace.
+5. Strip explicit `AS <alias>` clauses.
+6. Sort the top-level SELECT projection list (paren-aware split, so
+   commas inside `concat(a, b)` don't break the sorter).
+
+ESM is deliberately a **floor** metric: any predicted SQL that scores 1
+on ESM also scores 1 on EA (modulo the column-name caveat above), but
+not vice versa. Use the **EA-vs-ESM gap** to reason about *fluency vs.
+fidelity*:
+
+- EA == ESM ≈ 0.7: the model produces SQL that's both correct *and*
+  conventionally written.
+- EA >> ESM (e.g. 0.7 vs 0.4): the model gets the right answer with
+  unconventional syntax. Often a *good* sign — the model is reasoning
+  semantically rather than pattern-matching.
+- EA ≈ ESM ≈ 0.0: not just wrong, but wrong in a way that doesn't even
+  look like the right answer.
+
+#### Known ESM limitations
+
+- Implicit table aliases (`FROM users u`) are not normalized; the
+  alias gets baked into the canonical form.
+- Subquery SELECT projections are not sorted (only the outer one is).
+- Operator-equivalent expressions like `x BETWEEN 1 AND 3` vs.
+  `x >= 1 AND x <= 3` score 0. (That's EA's job to catch.)
+
+### Component Matching — *diagnostic, not summary*
+
+Per-clause F1 between the token sets of corresponding clauses (SELECT,
+WHERE, GROUP BY, HAVING, ORDER BY). Score is the mean over clauses
+that appear in *at least one* side; vacuous matches (a clause absent
+in both) are excluded so they don't inflate the number.
+
+**Don't ship a single component-F1 number as the eval headline.** The
+useful thing this metric tells you is *which kind of clause* the model
+loses fidelity on:
+
+> WHERE-clause F1 of 0.62 (vs 0.91 on SELECT) suggests the model
+> handles projections well but struggles with filter conditions.
+
+That's an actionable insight for prompt engineering or fine-tuning;
+"component-F1 was 0.78" is not.
+
+#### Known limitations
+
+- WHERE/HAVING clauses are split on top-level `AND` only; queries
+  joined by top-level `OR` produce coarser tokens. (Spider/BIRD use
+  `OR` rarely, so this is acceptable for now.)
+- `JOIN ... ON` predicates are tracked as part of the FROM clause and
+  not separately scored.
+- Token comparison is lowercase + whitespace-collapsed only — no
+  semantic normalization. `WHERE id IN (1, 2)` and `WHERE id IN (2, 1)`
+  score 0 even though they're semantically identical.
+
+---
+
+## Statistical reporting
+
+A point estimate without an interval is a lie of precision. The eval
+runner (Phase 7) and stats layer (Phase 8) produce these for every
+reported number:
+
+- **Bootstrap 95% CI** by resampling examples (BCa preferred for
+  small samples; percentile interval for large ones).
+- **McNemar's test** when comparing two models on the same example
+  set — pair-aware, more powerful than independent-proportions tests.
+- **Effect size**: paired difference in EA with its CI.
+
+Per-example data (one binary or float per example per metric) is
+preserved; aggregate-then-discard is a recipe for non-reproducible
+numbers.
+
+---
+
+## What we don't claim
+
+- evalforge does not predict model performance on out-of-distribution
+  schemas.
+- It does not detect prompt injection or jailbreaks.
+- It does not measure latency or throughput beyond per-call wall-clock
+  surfaced in `MetricResult.details` and `ModelResponse.latency_ms`.
+- It does not certify models for production use.
+
+---
+
+## Reproducibility
+
+Every metric run is deterministic given:
+
+- A pinned model version (`model_id` in pricing.yaml + provider).
+- A pinned dataset version (DVC-tracked).
+- A pinned codebase commit.
+
+Reproductions within ~5% of headline numbers are expected. Reproductions
+*outside* that band are bugs we want to hear about.

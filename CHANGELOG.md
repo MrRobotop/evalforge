@@ -13,6 +13,9 @@ All notable changes to this project will be documented here. Format follows [Kee
 - Phase 3 — Model adapter layer: `ModelAdapter` ABC + `ModelResponse` Pydantic model, `LiteLLMAdapter` (cache lookup → per-provider semaphore → tenacity-retried `litellm.acompletion` → cost compute → cache write), `_pricing` helper with warn-once on missing entries, `_concurrency` provider+semaphore registry, and `ResponseCache` wrapping diskcache.
 - `pricing.yaml` seeded with current Claude/OpenAI/Groq/Ollama models; dated 2026-05-08.
 - Real-API integration test in `tests/integration/test_litellm_real.py` (skipped without API keys).
+- Phase 4 — Programmatic metrics: `MetricResult` Pydantic model + `Metric` protocol, `ExecutionAccuracyMetric` (binary; categorized failure classes via `details.error_class`), `ExactSetMatchMetric` (paren-aware projection sort + comment/alias/whitespace canonicalization), `ComponentMatchMetric` (per-clause F1 over SELECT/WHERE/GROUP BY/HAVING/ORDER BY; vacuous-match exclusion).
+- Hypothesis property tests for metric reflexivity and symmetry.
+- `METHODOLOGY.md` documenting what each metric measures, known limitations, and the project's approach to statistical reporting.
 
 ### Dependencies
 - Added `sqlparse>=0.5`.
