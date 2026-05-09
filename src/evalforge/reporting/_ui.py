@@ -135,6 +135,13 @@ GLOSSARY: dict[str, str] = {
         "BY, HAVING, ORDER BY). Diagnostic, not a summary number — use "
         "it to surface *which* clause type a model fumbles."
     ),
+    "pass_rate": (
+        "Pass Rate — for code generation (HumanEval). The candidate "
+        "function passes iff the benchmark's check() runs to completion "
+        "without raising. Each candidate runs in a fresh subprocess with "
+        "a wall-clock timeout (no in-process exec). Binary metric: "
+        "small-n CIs use Wilson, paired comparisons use McNemar."
+    ),
     "wilson_score": (
         "Wilson score interval — preferred CI for binomial proportions "
         "when n is small (~< 30). Better-calibrated coverage than the "

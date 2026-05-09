@@ -1,0 +1,38 @@
+# HumanEval baseline experiment.
+#
+# Reproduce with:
+#     evalforge run --config configs/experiments/humaneval.yaml
+#
+# Override sample_size for a smoke run:
+#     evalforge run --config configs/experiments/humaneval.yaml --limit 5
+#
+# Notes:
+# - HumanEval is fetched on first run via huggingface_hub from
+#   openai/openai_humaneval. No HF auth needed.
+# - Set $EVALFORGE_HUMANEVAL_PATH to a local JSONL copy for offline
+#   reproduction or to pin a specific revision.
+# - Each example runs in a subprocess with a 10s wall-clock timeout
+#   (configurable via timeout_s). LLM-generated code is never exec'd
+#   in the parent process.
+# - The disk cache amortises repeated runs; only fresh examples cost
+#   money.
+# - --max-cost-usd is the recommended guardrail when running against
+#   real provider keys: HumanEval is 164 examples, so a runaway prompt
+#   producing 10x output tokens can otherwise quietly burn $10+.
+
+name: humaneval
+seed: 42
+sample_size: 50           # 50 of 164; bump or drop --limit for the full set
+dataset: humaneval
+models:
+  - claude-haiku-4-5-20251001
+  - gpt-4o-mini
+prompt_version: humaneval.v1
+metrics:
+  - pass_rate
+judges: []                # judges are SQL-specific today
+timeout_s: 10.0
+mlflow:
+  enabled: true
+  tracking_uri: ./mlruns
+  experiment: humaneval
