@@ -43,6 +43,7 @@ from evalforge.metrics.base import Metric, MetricResult
 from evalforge.metrics.component import ComponentMatchMetric
 from evalforge.metrics.exact_match import ExactSetMatchMetric
 from evalforge.metrics.execution import ExecutionAccuracyMetric
+from evalforge.metrics.pass_rate import PassRateMetric
 from evalforge.runner.config import RunConfig
 from evalforge.runner.prompts import ALL_GENERATION_PROMPTS
 from evalforge.runner.prompts import extract_sql as _extract_sql
@@ -76,6 +77,7 @@ _METRIC_REGISTRY: dict[str, Callable[[float], Metric]] = {
     "execution_accuracy": lambda timeout_s: ExecutionAccuracyMetric(timeout_s=timeout_s),
     "exact_set_match": lambda _ts: ExactSetMatchMetric(),
     "component_match": lambda _ts: ComponentMatchMetric(),
+    "pass_rate": lambda timeout_s: PassRateMetric(timeout_s=timeout_s),
 }
 
 
