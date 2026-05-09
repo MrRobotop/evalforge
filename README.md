@@ -7,7 +7,9 @@
 
 > A multi-method LLM evaluation harness for text-to-SQL — execution accuracy, calibrated LLM-as-judge, bootstrapped confidence intervals, cost/latency Pareto curves, and CI-integrated regression detection.
 
-## Headline results — Spider dev, 5 models, execution accuracy with 95% CIs
+## Headline results — Spider dev, execution accuracy with 95% CIs
+
+_Target: a 5-model row table with bootstrapped CIs, the way a serious eval ships._
 
 <!-- begin: docs/assets/headline_table.md (regenerate with scripts/render_readme_assets.py) -->
 | Model | Metric | Mean | 95% CI | n | Method |
@@ -47,7 +49,7 @@ Most LLM eval projects you see online are notebooks with a single accuracy numbe
 - **CI catches regressions on every PR.** A paired test against a committed baseline JSONL fails the merge if any model regresses past `--threshold` at `--alpha`, and posts an upserted PR comment with per-model deltas, mover counts, and the verdict pill.
 - **Mid-run cost guardrail.** `--max-cost-usd` aborts the orchestrator when running spend crosses the limit, so a runaway eval that should have cost $1 stops at exactly $1 (not $50).
 - **Reproducible, deterministic, cached.** Same `(model, prompt, temperature, seed)` is hashed and cached to disk; re-runs are free. Sample selection is `random.Random(seed).sample(...)`. Async runners record arrival order but report results sorted by example ID.
-- **Open source through and through.** No SaaS-only dependency. `inspect-ai` for primitives, `mlflow` for tracking (file backend, no server), `duckdb` for the SQL sandbox, `streamlit` for the dashboard.
+- **Open source through and through.** No SaaS-only dependency. `mlflow` for experiment tracking (file backend, no server), `duckdb` for the SQL sandbox, `streamlit` for the dashboard, `litellm` for provider-agnostic adapters.
 
 ## Quickstart
 
@@ -79,9 +81,17 @@ make dashboard
 # or: uv run streamlit run src/evalforge/reporting/dashboard.py
 ```
 
-Compare a candidate run against a committed baseline:
+Compare a candidate run against a committed baseline. The repo ships a synthetic `baselines/ci_smoke.jsonl` so you can exercise the gate without running a real eval first; once you have a real benchmark, promote it via `evalforge update-baseline`:
 
 ```bash
+# Smoke-run the gate against the synthetic CI baseline (always exit 0):
+uv run evalforge regression-gate \
+    --baseline baselines/ci_smoke.jsonl \
+    --candidate baselines/ci_smoke.jsonl \
+    --comment-out comment.md
+
+# Real comparison after a Spider run:
+uv run evalforge update-baseline --from results/baseline.jsonl --to baselines/spider_dev.jsonl
 uv run evalforge regression-gate \
     --baseline baselines/spider_dev.jsonl \
     --candidate results/baseline.jsonl \
