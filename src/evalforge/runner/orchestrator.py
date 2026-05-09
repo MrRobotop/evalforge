@@ -33,6 +33,7 @@ from typing import Any
 from evalforge.adapters.base import ModelAdapter
 from evalforge.adapters.litellm_adapter import LiteLLMAdapter
 from evalforge.data.adversarial import load_adversarial_set
+from evalforge.data.humaneval import load_humaneval
 from evalforge.data.loaders import load_bird_dev, load_spider_dev
 from evalforge.data.schema import SchemaIntrospector
 from evalforge.judges.base import Judge
@@ -135,6 +136,25 @@ def load_examples(config: RunConfig) -> list[_UniformExample]:
                 db_path=e.db_path,
             )
             for e in load_bird_dev()
+        ]
+    if config.dataset == "humaneval":
+        # HumanEval has no SQLite schema; db_path stays None, and the
+        # canonical solution + test_code + entry_point flow through
+        # task_data so the pass_rate metric can read them via ctx.
+        return [
+            _UniformExample(
+                id=e.task_id,
+                dataset_name="humaneval",
+                db_id=e.task_id,
+                question=e.prompt,
+                gold=e.canonical_solution,
+                db_path=None,
+                task_data={
+                    "test_code": e.test,
+                    "entry_point": e.entry_point,
+                },
+            )
+            for e in load_humaneval()
         ]
     if config.dataset == "adversarial":
         if config.adversarial_path is None:

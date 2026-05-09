@@ -1,0 +1,2 @@
+{"task_id": "HumanEval/0", "prompt": "def add(a, b):\n    \"\"\"Return a + b.\"\"\"\n", "canonical_solution": "    return a + b\n", "test": "def check(candidate):\n    assert candidate(1, 2) == 3\n    assert candidate(0, 0) == 0\ncheck(add)\n", "entry_point": "add"}
+{"task_id": "HumanEval/1", "prompt": "def double(x):\n    \"\"\"Return 2*x.\"\"\"\n", "canonical_solution": "    return x * 2\n", "test": "def check(candidate):\n    assert candidate(3) == 6\n    assert candidate(0) == 0\ncheck(double)\n", "entry_point": "double"}
