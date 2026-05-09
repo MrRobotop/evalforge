@@ -174,6 +174,171 @@ def test_run_help_advertises_max_cost_usd() -> None:
     assert "--max-cost-usd" in result.output
 
 
+def _write_results_jsonl(path: Path, results: list[object]) -> None:
+    """Write a list of pydantic Results to a JSONL file (helper for the
+    CLI tests that need on-disk artifacts)."""
+    from evalforge.runner.tracking import write_results_jsonl
+
+    write_results_jsonl(results, path)
+
+
+def _make_result(*, model_id: str, example_id: str, score: float) -> object:
+    from evalforge.runner.result import Result
+
+    return Result(
+        example_id=example_id,
+        dataset_name="spider",
+        db_id="x",
+        model_id=model_id,
+        prompt_version="v0",
+        question="",
+        gold_sql="",
+        raw_response="",
+        predicted_sql="",
+        input_tokens=0,
+        output_tokens=0,
+        cost_usd=0.0,
+        latency_ms=0.0,
+        cached=False,
+        metric_scores={"execution_accuracy": score},
+    )
+
+
+@pytest.mark.fast
+def test_regression_gate_exits_zero_on_unchanged(tmp_path: Path) -> None:
+    base = [
+        _make_result(model_id="m", example_id=f"e{i}", score=1.0 if i < 80 else 0.0)
+        for i in range(100)
+    ]
+    cand = [
+        _make_result(model_id="m", example_id=f"e{i}", score=1.0 if i < 80 else 0.0)
+        for i in range(100)
+    ]
+    base_path = tmp_path / "base.jsonl"
+    cand_path = tmp_path / "cand.jsonl"
+    _write_results_jsonl(base_path, base)
+    _write_results_jsonl(cand_path, cand)
+
+    out = tmp_path / "comment.md"
+    result = CliRunner().invoke(
+        cli,
+        [
+            "regression-gate",
+            "--baseline",
+            str(base_path),
+            "--candidate",
+            str(cand_path),
+            "--baseline-label",
+            "main",
+            "--candidate-label",
+            "pr",
+            "--comment-out",
+            str(out),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "unchanged" in result.output
+    assert out.exists()
+    body = out.read_text()
+    assert "<!-- evalforge-pr-comment -->" in body
+
+
+@pytest.mark.fast
+def test_regression_gate_exits_one_on_regression(tmp_path: Path) -> None:
+    base = [
+        _make_result(model_id="m", example_id=f"e{i}", score=1.0 if i < 95 else 0.0)
+        for i in range(100)
+    ]
+    cand = [
+        _make_result(model_id="m", example_id=f"e{i}", score=1.0 if i < 75 else 0.0)
+        for i in range(100)
+    ]
+    base_path = tmp_path / "base.jsonl"
+    cand_path = tmp_path / "cand.jsonl"
+    _write_results_jsonl(base_path, base)
+    _write_results_jsonl(cand_path, cand)
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "regression-gate",
+            "--baseline",
+            str(base_path),
+            "--candidate",
+            str(cand_path),
+        ],
+    )
+    assert result.exit_code == 1, result.output
+    assert "regressed" in result.output
+
+
+@pytest.mark.fast
+def test_post_pr_comment_dry_run_prints_body(tmp_path: Path) -> None:
+    body = tmp_path / "c.md"
+    body.write_text("hello world", encoding="utf-8")
+    result = CliRunner().invoke(
+        cli,
+        [
+            "post-pr-comment",
+            "--body-file",
+            str(body),
+            "--repo",
+            "x/y",
+            "--pr",
+            "1",
+            "--dry-run",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "hello world" in result.output
+
+
+@pytest.mark.fast
+def test_post_pr_comment_dry_run_via_env_var(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """EVALFORGE_PR_COMMENT_DRY_RUN=1 should also short-circuit -- handy
+    for CI debugging without changing the workflow yaml."""
+    body = tmp_path / "c.md"
+    body.write_text("env-var path", encoding="utf-8")
+    monkeypatch.setenv("EVALFORGE_PR_COMMENT_DRY_RUN", "1")
+    result = CliRunner().invoke(
+        cli,
+        [
+            "post-pr-comment",
+            "--body-file",
+            str(body),
+            "--repo",
+            "x/y",
+            "--pr",
+            "1",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "env-var path" in result.output
+
+
+@pytest.mark.fast
+def test_update_baseline_promotes_when_source_has_rows(tmp_path: Path) -> None:
+    src = tmp_path / "src.jsonl"
+    dst = tmp_path / "baselines" / "main.jsonl"
+    _write_results_jsonl(src, [_make_result(model_id="m", example_id="e1", score=1.0)])
+    result = CliRunner().invoke(cli, ["update-baseline", "--from", str(src), "--to", str(dst)])
+    assert result.exit_code == 0, result.output
+    assert dst.exists()
+    assert dst.read_text() == src.read_text()
+
+
+@pytest.mark.fast
+def test_update_baseline_refuses_empty_source(tmp_path: Path) -> None:
+    src = tmp_path / "empty.jsonl"
+    src.write_text("", encoding="utf-8")
+    dst = tmp_path / "out.jsonl"
+    result = CliRunner().invoke(cli, ["update-baseline", "--from", str(src), "--to", str(dst)])
+    assert result.exit_code == 2, result.output
+    assert not dst.exists()
+
+
 @pytest.mark.fast
 def test_run_max_cost_usd_aborts_on_budget_exceeded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
