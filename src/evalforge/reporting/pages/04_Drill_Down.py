@@ -151,20 +151,24 @@ def render() -> None:
         emoji = "✅" if is_binary_pass else ("🟡" if score > 0 else "❌")
         metric_cols[i].metric(f"{emoji} {mname}", fmt_accuracy(score))
 
-    # ----- Side-by-side SQL -----
-    st.markdown("**SQL**")
+    # ----- Side-by-side prediction vs gold -----
+    # The label and syntax-highlighting language adapt to the dataset --
+    # SQL for Spider/BIRD, Python for HumanEval -- so the page works for
+    # any domain the harness supports.
+    code_lang = "python" if selected.dataset_name == "humaneval" else "sql"
+    st.markdown(f"**{code_lang.upper()}**")
     sql_a, sql_b = st.columns(2)
     with sql_a:
         st.markdown("**Gold**")
-        st.code(selected.gold_sql, language="sql")
+        st.code(selected.gold, language=code_lang)
     with sql_b:
         st.markdown("**Predicted**")
-        st.code(selected.predicted_sql or "(empty — extraction failed)", language="sql")
+        st.code(selected.prediction or "(empty — extraction failed)", language=code_lang)
 
     # ----- Diff view -----
-    if selected.predicted_sql and selected.predicted_sql != selected.gold_sql:
+    if selected.prediction and selected.prediction != selected.gold:
         with st.expander("🔍 Unified diff (gold ↔ predicted)"):
-            st.code(_unified_diff(selected.gold_sql, selected.predicted_sql), language="diff")
+            st.code(_unified_diff(selected.gold, selected.prediction), language="diff")
 
     # ----- Metric details JSON -----
     if selected.metric_details:
@@ -184,7 +188,7 @@ def render() -> None:
                 st.code(schema, language="sql")
 
     # ----- Raw response -----
-    if selected.raw_response and selected.raw_response.strip() != selected.predicted_sql.strip():
+    if selected.raw_response and selected.raw_response.strip() != selected.prediction.strip():
         with st.expander("Raw model response (pre-extraction)"):
             st.text(selected.raw_response)
 

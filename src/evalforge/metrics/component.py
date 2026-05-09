@@ -26,7 +26,8 @@ or further normalization. The metric is intentionally syntactic.
 from __future__ import annotations
 
 import re
-from pathlib import Path
+from collections.abc import Mapping
+from typing import Any
 
 from evalforge.metrics.base import MetricResult
 
@@ -123,10 +124,15 @@ class ComponentMatchMetric:
 
     name = "component_match"
 
-    def __call__(self, predicted_sql: str, gold_sql: str, db_path: str | Path) -> MetricResult:
+    def __call__(
+        self,
+        prediction: str,
+        gold: str,
+        ctx: Mapping[str, Any],
+    ) -> MetricResult:
         """Return mean per-clause F1 with the per-clause breakdown in ``details``."""
-        pred_clauses = _extract_clauses(predicted_sql)
-        gold_clauses = _extract_clauses(gold_sql)
+        pred_clauses = _extract_clauses(prediction)
+        gold_clauses = _extract_clauses(gold)
 
         per_clause: dict[str, float] = {}
         for clause in _TRACKED_CLAUSES:

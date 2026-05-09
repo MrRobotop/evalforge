@@ -24,7 +24,7 @@ def metric() -> ExecutionAccuracyMetric:
 @pytest.mark.fast
 def test_identical_sql_scores_one(metric: ExecutionAccuracyMetric) -> None:
     sql = "SELECT count(*) FROM users"
-    result = metric(sql, sql, str(FIXTURE_DB))
+    result = metric(sql, sql, {"db_path": str(FIXTURE_DB)})
     assert result.score == 1.0
     assert result.details["error_class"] is None
     assert result.details["predicted_error"] is None
@@ -39,7 +39,7 @@ def test_semantically_equivalent_different_syntax_scores_one(
     # producing identical row content.
     pred = "SELECT id FROM users WHERE id IN (1, 2, 3)"
     gold = "SELECT id FROM users WHERE id BETWEEN 1 AND 3"
-    assert metric(pred, gold, str(FIXTURE_DB)).score == 1.0
+    assert metric(pred, gold, {"db_path": str(FIXTURE_DB)}).score == 1.0
 
 
 @pytest.mark.fast
@@ -48,7 +48,7 @@ def test_wrong_rows_scores_zero_with_wrong_class(
 ) -> None:
     pred = "SELECT count(*) FROM products"  # returns 3
     gold = "SELECT count(*) FROM users WHERE age > 1000"  # returns 0
-    result = metric(pred, gold, str(FIXTURE_DB))
+    result = metric(pred, gold, {"db_path": str(FIXTURE_DB)})
     assert result.score == 0.0
     assert result.details["error_class"] == "wrong"
     assert result.details["equivalence_reason"]  # populated
@@ -60,7 +60,7 @@ def test_predicted_syntax_error_scores_zero_with_predicted_error_class(
 ) -> None:
     pred = "SLECT count(*) FROM users"  # typo
     gold = "SELECT count(*) FROM users"
-    result = metric(pred, gold, str(FIXTURE_DB))
+    result = metric(pred, gold, {"db_path": str(FIXTURE_DB)})
     assert result.score == 0.0
     assert result.details["error_class"] == "predicted_error"
     assert result.details["predicted_error"]
@@ -73,7 +73,7 @@ def test_gold_error_with_valid_predicted_classed_as_gold_error(
 ) -> None:
     pred = "SELECT count(*) FROM users"
     gold = "SLECT count(*) FROM users"  # broken benchmark example
-    result = metric(pred, gold, str(FIXTURE_DB))
+    result = metric(pred, gold, {"db_path": str(FIXTURE_DB)})
     assert result.score == 0.0
     assert result.details["error_class"] == "gold_error"
     assert result.details["gold_error"]
@@ -87,7 +87,7 @@ def test_both_errored_classified_as_predicted_error_first(
     # Predicted-side classification takes precedence per docstring.
     pred = "SLECT 1"
     gold = "SLECT 2"
-    result = metric(pred, gold, str(FIXTURE_DB))
+    result = metric(pred, gold, {"db_path": str(FIXTURE_DB)})
     assert result.score == 0.0
     assert result.details["error_class"] == "predicted_error"
 
@@ -98,7 +98,7 @@ def test_order_by_in_gold_makes_row_order_significant(
 ) -> None:
     gold = "SELECT id FROM users ORDER BY id"
     pred = "SELECT id FROM users ORDER BY id DESC"
-    result = metric(pred, gold, str(FIXTURE_DB))
+    result = metric(pred, gold, {"db_path": str(FIXTURE_DB)})
     assert result.score == 0.0
 
 
@@ -110,7 +110,7 @@ def test_no_order_by_treats_rows_as_multiset(
     # queries return the same set of rows, possibly in different orders.
     gold = "SELECT id FROM users"
     pred = "SELECT id FROM users WHERE id > 0"
-    assert metric(pred, gold, str(FIXTURE_DB)).score == 1.0
+    assert metric(pred, gold, {"db_path": str(FIXTURE_DB)}).score == 1.0
 
 
 @pytest.mark.fast
@@ -120,7 +120,7 @@ def test_score_is_strictly_binary(metric: ExecutionAccuracyMetric) -> None:
         ("SELECT 1", "SELECT 1"),
         ("SELECT 1", "SELECT 2"),
     ]:
-        result = metric(pred, gold, str(FIXTURE_DB))
+        result = metric(pred, gold, {"db_path": str(FIXTURE_DB)})
         assert result.score in (0.0, 1.0)
 
 
@@ -131,7 +131,7 @@ def test_metric_name_is_set() -> None:
 
 @pytest.mark.fast
 def test_latency_fields_populated(metric: ExecutionAccuracyMetric) -> None:
-    result = metric("SELECT 1", "SELECT 1", str(FIXTURE_DB))
+    result = metric("SELECT 1", "SELECT 1", {"db_path": str(FIXTURE_DB)})
     assert result.details["predicted_latency_ms"] > 0
     assert result.details["gold_latency_ms"] > 0
 
@@ -142,7 +142,7 @@ def test_predicted_timeout_classified_as_predicted_timeout() -> None:
     metric = ExecutionAccuracyMetric(timeout_s=0.05)
     pred = "SELECT count(*) FROM range(0, 10000000000)"
     gold = "SELECT count(*) FROM users"
-    result = metric(pred, gold, str(FIXTURE_DB))
+    result = metric(pred, gold, {"db_path": str(FIXTURE_DB)})
     assert result.score == 0.0
     assert result.details["error_class"] == "predicted_timeout"
     assert result.details["predicted_timed_out"] is True
@@ -156,7 +156,7 @@ def test_gold_timeout_with_valid_predicted_classed_as_gold_timeout() -> None:
     metric = ExecutionAccuracyMetric(timeout_s=0.05)
     pred = "SELECT count(*) FROM users"
     gold = "SELECT count(*) FROM range(0, 10000000000)"
-    result = metric(pred, gold, str(FIXTURE_DB))
+    result = metric(pred, gold, {"db_path": str(FIXTURE_DB)})
     assert result.score == 0.0
     assert result.details["error_class"] == "gold_timeout"
     assert result.details["gold_timed_out"] is True

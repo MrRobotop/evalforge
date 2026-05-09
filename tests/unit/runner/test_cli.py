@@ -74,7 +74,7 @@ def test_run_end_to_end_against_fixture(tmp_path: Path, monkeypatch: pytest.Monk
             dataset_name="spider",
             db_id="tiny",
             question="how many users?",
-            gold_sql="SELECT count(*) FROM users",
+            gold="SELECT count(*) FROM users",
             db_path=fixture_db,
         )
     ]
@@ -129,7 +129,7 @@ def test_run_limit_overrides_sample_size(tmp_path: Path, monkeypatch: pytest.Mon
             dataset_name="spider",
             db_id="tiny",
             question=f"q{i}",
-            gold_sql="SELECT count(*) FROM users",
+            gold="SELECT count(*) FROM users",
             db_path=fixture_db,
         )
         for i in range(5)
@@ -192,9 +192,9 @@ def _make_result(*, model_id: str, example_id: str, score: float) -> object:
         model_id=model_id,
         prompt_version="v0",
         question="",
-        gold_sql="",
+        gold="",
         raw_response="",
-        predicted_sql="",
+        prediction="",
         input_tokens=0,
         output_tokens=0,
         cost_usd=0.0,
@@ -375,7 +375,7 @@ def test_run_max_cost_usd_aborts_on_budget_exceeded(
             dataset_name="spider",
             db_id="tiny",
             question=f"q{i}",
-            gold_sql="SELECT count(*) FROM users",
+            gold="SELECT count(*) FROM users",
             db_path=fixture_db,
         )
         for i in range(5)
@@ -437,7 +437,7 @@ def test_run_max_cost_usd_zero_disables_guardrail(
             dataset_name="spider",
             db_id="tiny",
             question="q",
-            gold_sql="SELECT count(*) FROM users",
+            gold="SELECT count(*) FROM users",
             db_path=fixture_db,
         )
     ]

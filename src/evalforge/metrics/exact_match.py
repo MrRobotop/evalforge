@@ -31,7 +31,8 @@ These are EA's job, not ESM's.
 from __future__ import annotations
 
 import re
-from pathlib import Path
+from collections.abc import Mapping
+from typing import Any
 
 from evalforge.metrics.base import MetricResult
 
@@ -85,10 +86,15 @@ class ExactSetMatchMetric:
 
     name = "exact_set_match"
 
-    def __call__(self, predicted_sql: str, gold_sql: str, db_path: str | Path) -> MetricResult:
+    def __call__(
+        self,
+        prediction: str,
+        gold: str,
+        ctx: Mapping[str, Any],
+    ) -> MetricResult:
         """Return 1.0 iff canonical-form predicted SQL equals canonical-form gold."""
-        pred_canon = _canonicalize(predicted_sql)
-        gold_canon = _canonicalize(gold_sql)
+        pred_canon = _canonicalize(prediction)
+        gold_canon = _canonicalize(gold)
         equal = pred_canon == gold_canon
         return MetricResult(
             score=1.0 if equal else 0.0,

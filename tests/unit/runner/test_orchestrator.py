@@ -42,14 +42,14 @@ def _example(
     *,
     id: str = "tiny_e1",
     question: str = "How many users?",
-    gold_sql: str = "SELECT count(*) FROM users",
+    gold: str = "SELECT count(*) FROM users",
 ) -> _UniformExample:
     return _UniformExample(
         id=id,
         dataset_name="spider",
         db_id="tiny",
         question=question,
-        gold_sql=gold_sql,
+        gold=gold,
         db_path=_FIXTURE_DB,
     )
 
@@ -97,7 +97,7 @@ async def test_results_are_sorted_by_model_then_example_id() -> None:
 
 @pytest.mark.fast
 async def test_correct_prediction_scores_one_on_ea() -> None:
-    examples = [_example(id="e1", gold_sql="SELECT count(*) FROM users")]
+    examples = [_example(id="e1", gold="SELECT count(*) FROM users")]
     cfg = _config(metrics=["execution_accuracy"])
     orch = Orchestrator(
         cfg,
@@ -114,7 +114,7 @@ async def test_wrong_prediction_scores_zero_on_ea() -> None:
     # Gold returns 3 rows; predicted returns a single scalar. The result
     # sets are unambiguously different (different column counts and row
     # counts), so EA must be 0 regardless of the column-name caveat.
-    examples = [_example(id="e1", gold_sql="SELECT id FROM users")]
+    examples = [_example(id="e1", gold="SELECT id FROM users")]
     cfg = _config(metrics=["execution_accuracy"])
     orch = Orchestrator(
         cfg,
@@ -128,8 +128,8 @@ async def test_wrong_prediction_scores_zero_on_ea() -> None:
 
 @pytest.mark.fast
 async def test_per_question_canned_responses() -> None:
-    e1 = _example(id="e1", question="Q1", gold_sql="SELECT 1")
-    e2 = _example(id="e2", question="Q2", gold_sql="SELECT 2")
+    e1 = _example(id="e1", question="Q1", gold="SELECT 1")
+    e2 = _example(id="e2", question="Q2", gold="SELECT 2")
     cfg = _config(metrics=["exact_set_match"])
     adapter = MockAdapter(
         responses_by_question={"Q1": "SELECT 1", "Q2": "SELECT_WRONG 2"},
@@ -143,7 +143,7 @@ async def test_per_question_canned_responses() -> None:
 
 @pytest.mark.fast
 async def test_extract_sql_strips_fences_in_results() -> None:
-    examples = [_example(id="e1", gold_sql="SELECT count(*) FROM users")]
+    examples = [_example(id="e1", gold="SELECT count(*) FROM users")]
     cfg = _config(metrics=["execution_accuracy"])
     orch = Orchestrator(
         cfg,
@@ -151,7 +151,7 @@ async def test_extract_sql_strips_fences_in_results() -> None:
         examples=examples,
     )
     [result] = await orch.run()
-    assert result.predicted_sql == "SELECT count(*) FROM users"
+    assert result.prediction == "SELECT count(*) FROM users"
     assert "```" in result.raw_response  # raw is preserved
     assert result.metric_scores["execution_accuracy"] == 1.0
 
@@ -242,7 +242,7 @@ async def test_judges_invoked_when_configured() -> None:
                 reasoning="stub",
             )
 
-    examples = [_example(id="e1", gold_sql="SELECT count(*) FROM users")]
+    examples = [_example(id="e1", gold="SELECT count(*) FROM users")]
     cfg = _config(judges=["whatever:rubric.v1"], metrics=["execution_accuracy"])
     orch = Orchestrator(
         cfg,
@@ -258,7 +258,7 @@ async def test_judges_invoked_when_configured() -> None:
 
 @pytest.mark.fast
 async def test_metric_details_persist_into_result() -> None:
-    examples = [_example(id="e1", gold_sql="SELECT count(*) FROM users")]
+    examples = [_example(id="e1", gold="SELECT count(*) FROM users")]
     cfg = _config(metrics=["execution_accuracy", "exact_set_match"])
     orch = Orchestrator(
         cfg,

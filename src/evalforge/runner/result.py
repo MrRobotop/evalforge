@@ -33,7 +33,23 @@ from pydantic import BaseModel, ConfigDict
 
 
 class Result(BaseModel):
-    """One orchestrator result row."""
+    """One orchestrator result row.
+
+    Notes on field naming (Phase 12 generalisation):
+
+    - ``prediction`` and ``gold`` were renamed from ``predicted_sql`` and
+      ``gold_sql`` so the type can carry results from any domain the
+      harness supports (text-to-SQL, code generation on HumanEval, ...).
+      For Spider/BIRD they hold SQL strings; for HumanEval they hold
+      Python code (predicted) and the canonical reference solution (gold).
+    - ``db_id`` is reused as a generic source-identifier field across
+      domains: a SQLite db_id for SQL benchmarks, a ``task_id`` like
+      ``HumanEval/0`` for code generation. The dashboard treats it as
+      an opaque string in non-SQL views.
+    - ``question`` is the user-facing prompt regardless of domain (a
+      natural-language query for SQL, a function signature + docstring
+      for HumanEval).
+    """
 
     # Identifiers
     run_id: str = ""
@@ -46,9 +62,9 @@ class Result(BaseModel):
     model_id: str
     prompt_version: str
     question: str
-    gold_sql: str
+    gold: str
     raw_response: str
-    predicted_sql: str
+    prediction: str
 
     # Cost / latency
     input_tokens: int

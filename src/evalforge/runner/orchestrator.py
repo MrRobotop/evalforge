@@ -26,8 +26,9 @@ import asyncio
 import random
 import warnings
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from evalforge.adapters.base import ModelAdapter
 from evalforge.adapters.litellm_adapter import LiteLLMAdapter
@@ -53,14 +54,21 @@ JudgeFactory = Callable[[str], Judge]
 
 @dataclass(frozen=True)
 class _UniformExample:
-    """Loader-agnostic shape used inside the orchestrator."""
+    """Loader-agnostic shape used inside the orchestrator.
+
+    Generic across domains. ``db_path`` is ``None`` for non-SQL
+    datasets; ``task_data`` carries domain-specific extras the
+    orchestrator hands to metrics via the metric ``ctx`` parameter
+    (e.g. ``test_code`` and ``entry_point`` for HumanEval).
+    """
 
     id: str
     dataset_name: str
     db_id: str
     question: str
-    gold_sql: str
-    db_path: Path
+    gold: str
+    db_path: Path | None = None
+    task_data: dict[str, Any] = field(default_factory=dict)
 
 
 _METRIC_REGISTRY: dict[str, Callable[[float], Metric]] = {
@@ -111,7 +119,7 @@ def load_examples(config: RunConfig) -> list[_UniformExample]:
                 dataset_name="spider",
                 db_id=e.db_id,
                 question=e.question,
-                gold_sql=e.gold_sql,
+                gold=e.gold_sql,
                 db_path=e.db_path,
             )
             for e in load_spider_dev()
@@ -123,7 +131,7 @@ def load_examples(config: RunConfig) -> list[_UniformExample]:
                 dataset_name="bird",
                 db_id=e.db_id,
                 question=e.question,
-                gold_sql=e.gold_sql,
+                gold=e.gold_sql,
                 db_path=e.db_path,
             )
             for e in load_bird_dev()
@@ -150,7 +158,7 @@ def load_examples(config: RunConfig) -> list[_UniformExample]:
                     dataset_name="adversarial",
                     db_id=e.db_id,
                     question=e.question,
-                    gold_sql=e.gold_sql,
+                    gold=e.gold_sql,
                     db_path=db_path,
                 )
             )
@@ -247,10 +255,11 @@ class Orchestrator:
         )
         predicted_sql = _extract_sql(response.text)
 
+        metric_ctx: dict[str, Any] = {"db_path": str(example.db_path)}
         metric_scores: dict[str, float] = {}
         metric_details: dict[str, dict] = {}
         for metric_name, metric in self._metrics.items():
-            m_result: MetricResult = metric(predicted_sql, example.gold_sql, str(example.db_path))
+            m_result: MetricResult = metric(predicted_sql, example.gold, metric_ctx)
             metric_scores[metric_name] = m_result.score
             metric_details[metric_name] = dict(m_result.details)
 
@@ -258,7 +267,7 @@ class Orchestrator:
         for judge in judges:
             v = await judge.judge(
                 question=example.question,
-                gold_sql=example.gold_sql,
+                gold_sql=example.gold,
                 predicted_sql=predicted_sql,
                 schema_text=schema_text,
             )
@@ -271,9 +280,9 @@ class Orchestrator:
             model_id=model_id,
             prompt_version=self._gen_prompt.version,
             question=example.question,
-            gold_sql=example.gold_sql,
+            gold=example.gold,
             raw_response=response.text,
-            predicted_sql=predicted_sql,
+            prediction=predicted_sql,
             input_tokens=response.input_tokens,
             output_tokens=response.output_tokens,
             cost_usd=response.cost_usd,

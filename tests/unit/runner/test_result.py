@@ -16,9 +16,9 @@ def _result(**overrides: object) -> Result:
         "model_id": "gpt-4o-mini",
         "prompt_version": "generation.v1",
         "question": "q",
-        "gold_sql": "SELECT 1",
+        "gold": "SELECT 1",
         "raw_response": "SELECT 1",
-        "predicted_sql": "SELECT 1",
+        "prediction": "SELECT 1",
         "input_tokens": 50,
         "output_tokens": 10,
         "cost_usd": 0.0001,
@@ -40,7 +40,7 @@ def test_result_round_trip() -> None:
 def test_result_is_frozen() -> None:
     r = _result()
     with pytest.raises(ValidationError):
-        r.predicted_sql = "tampered"  # type: ignore[misc]
+        r.prediction = "tampered"  # type: ignore[misc]
 
 
 @pytest.mark.fast
