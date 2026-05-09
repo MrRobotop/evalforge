@@ -41,7 +41,16 @@ def cli() -> None:
     default=Path("results/results.jsonl"),
     help="Where to write the per-example JSONL artifact.",
 )
-def run(config: Path, limit: int | None, results_out: Path) -> None:
+@click.option(
+    "--max-cost-usd",
+    type=float,
+    default=0.0,
+    help=(
+        "Abort the run if the running cost exceeds this many USD. "
+        "0 (default) disables the guardrail."
+    ),
+)
+def run(config: Path, limit: int | None, results_out: Path, max_cost_usd: float) -> None:
     """Run an experiment from a YAML config."""
     from rich.console import Console
     from rich.progress import (
@@ -53,6 +62,11 @@ def run(config: Path, limit: int | None, results_out: Path) -> None:
     )
 
     from evalforge.runner.config import load_run_config
+    from evalforge.runner.cost_guardrail import (
+        CostBudgetExceeded,
+        compose_callbacks,
+        make_guardrail,
+    )
     from evalforge.runner.orchestrator import Orchestrator
     from evalforge.runner.tracking import (
         log_to_mlflow,
@@ -70,6 +84,11 @@ def run(config: Path, limit: int | None, results_out: Path) -> None:
         f"dataset={cfg.dataset}, models={cfg.models}, "
         f"sample_size={cfg.sample_size or 'all'}, seed={cfg.seed}"
     )
+    if max_cost_usd > 0:
+        console.print(
+            f"[yellow]cost guardrail[/yellow]: "
+            f"will abort if running cost exceeds ${max_cost_usd:.2f}"
+        )
 
     progress = Progress(
         TextColumn("[bold blue]{task.description}"),
@@ -80,14 +99,28 @@ def run(config: Path, limit: int | None, results_out: Path) -> None:
         console=console,
     )
 
+    guardrail = make_guardrail(max_cost_usd=max_cost_usd)
+
     with progress:
         task = progress.add_task("evaluating", total=None, cost=0.0)
 
-        def _on_progress(completed: int, total: int, cost: float) -> None:
+        def _bar(completed: int, total: int, cost: float) -> None:
             progress.update(task, completed=completed, total=total, cost=cost)
 
+        # Guardrail first so the bar doesn't update with the over-limit cost.
+        on_progress = compose_callbacks(guardrail, _bar)
+
         orch = Orchestrator(cfg)
-        results = asyncio.run(orch.run(on_progress=_on_progress))
+        try:
+            results = asyncio.run(orch.run(on_progress=on_progress))
+        except CostBudgetExceeded as e:
+            console.print(f"[red]cost budget exceeded[/red]: {e}")
+            console.print(
+                "[red]aborting run[/red]; partial results were not persisted "
+                "(re-run with --max-cost-usd 0 to disable the guardrail or "
+                "raise the limit)."
+            )
+            raise SystemExit(1) from e
 
     jsonl_path = write_results_jsonl(results, results_out)
     console.print(f"[green]wrote[/green] {len(results)} results to {jsonl_path}")

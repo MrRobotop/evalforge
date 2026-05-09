@@ -164,3 +164,139 @@ def test_baseline_config_validates() -> None:
     assert cfg.dataset == "spider"
     assert cfg.sample_size == 100
     assert "execution_accuracy" in cfg.metrics
+
+
+@pytest.mark.fast
+def test_run_help_advertises_max_cost_usd() -> None:
+    """The guardrail flag should be discoverable via --help."""
+    result = CliRunner().invoke(cli, ["run", "--help"])
+    assert result.exit_code == 0
+    assert "--max-cost-usd" in result.output
+
+
+@pytest.mark.fast
+def test_run_max_cost_usd_aborts_on_budget_exceeded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """End-to-end CLI test: --max-cost-usd should fail closed when the
+    running cost crosses the limit. We force costs above the budget by
+    making the MockAdapter charge per call."""
+    from evalforge.runner.mock import MockAdapter
+    from evalforge.runner.orchestrator import _UniformExample
+
+    fixture_db = Path(__file__).resolve().parents[2] / "fixtures" / "tiny.sqlite"
+
+    class _PaidMock(MockAdapter):
+        async def complete(self, prompt, **kwargs):  # type: ignore[override]
+            r = await super().complete(prompt, **kwargs)
+            return r.model_copy(update={"cost_usd": 1.00})
+
+    cfg_path = tmp_path / "cfg.yaml"
+    cfg_path.write_text(
+        yaml.safe_dump(
+            {
+                "name": "guardrail-smoke",
+                "dataset": "spider",
+                "models": ["paid-mock"],
+                "metrics": ["execution_accuracy"],
+                "mlflow": {"enabled": False},
+            }
+        )
+    )
+
+    examples = [
+        _UniformExample(
+            id=f"e{i}",
+            dataset_name="spider",
+            db_id="tiny",
+            question=f"q{i}",
+            gold_sql="SELECT count(*) FROM users",
+            db_path=fixture_db,
+        )
+        for i in range(5)
+    ]
+    import evalforge.runner.orchestrator as orch_mod
+
+    monkeypatch.setattr(orch_mod, "load_examples", lambda _cfg: examples)
+    monkeypatch.setattr(
+        orch_mod,
+        "_default_adapter_factory",
+        lambda _mid: _PaidMock(text="SELECT count(*) FROM users"),
+    )
+
+    out = tmp_path / "r.jsonl"
+    # 5 examples * $1 each = $5 cumulative; the guardrail trips at >$2.
+    result = CliRunner().invoke(
+        cli,
+        [
+            "run",
+            "--config",
+            str(cfg_path),
+            "--results-out",
+            str(out),
+            "--max-cost-usd",
+            "2.0",
+        ],
+    )
+    assert result.exit_code == 1, result.output
+    assert "cost budget exceeded" in result.output.lower()
+
+
+@pytest.mark.fast
+def test_run_max_cost_usd_zero_disables_guardrail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--max-cost-usd 0 means no limit; the run should complete cleanly
+    even when costs are arbitrarily high."""
+    from evalforge.runner.mock import MockAdapter
+    from evalforge.runner.orchestrator import _UniformExample
+
+    fixture_db = Path(__file__).resolve().parents[2] / "fixtures" / "tiny.sqlite"
+
+    cfg_path = tmp_path / "cfg.yaml"
+    cfg_path.write_text(
+        yaml.safe_dump(
+            {
+                "name": "no-guardrail",
+                "dataset": "spider",
+                "models": ["mock"],
+                "metrics": ["execution_accuracy"],
+                "mlflow": {"enabled": False},
+            }
+        )
+    )
+
+    examples = [
+        _UniformExample(
+            id="e1",
+            dataset_name="spider",
+            db_id="tiny",
+            question="q",
+            gold_sql="SELECT count(*) FROM users",
+            db_path=fixture_db,
+        )
+    ]
+    import evalforge.runner.orchestrator as orch_mod
+
+    monkeypatch.setattr(orch_mod, "load_examples", lambda _cfg: examples)
+    monkeypatch.setattr(
+        orch_mod,
+        "_default_adapter_factory",
+        lambda _mid: MockAdapter(text="SELECT count(*) FROM users"),
+    )
+
+    out = tmp_path / "r.jsonl"
+    result = CliRunner().invoke(
+        cli,
+        [
+            "run",
+            "--config",
+            str(cfg_path),
+            "--results-out",
+            str(out),
+            "--max-cost-usd",
+            "0",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert out.exists()
