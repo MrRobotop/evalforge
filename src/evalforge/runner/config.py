@@ -44,7 +44,7 @@ from evalforge.judges.prompts import ALL_PROMPTS
 from evalforge.runner.prompts import ALL_GENERATION_PROMPTS
 
 SUPPORTED_METRICS: frozenset[str] = frozenset(
-    {"execution_accuracy", "exact_set_match", "component_match"}
+    {"execution_accuracy", "exact_set_match", "component_match", "pass_rate"}
 )
 
 
@@ -64,7 +64,7 @@ class RunConfig(BaseModel):
     name: str
     seed: int = 42
     sample_size: int | None = None
-    dataset: Literal["spider", "bird", "adversarial"]
+    dataset: Literal["spider", "bird", "adversarial", "humaneval"]
     adversarial_path: Path | None = None
     models: list[str] = Field(min_length=1)
     prompt_version: str = "generation.v1"

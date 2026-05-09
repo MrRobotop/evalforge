@@ -46,6 +46,7 @@ from evalforge.metrics.execution import ExecutionAccuracyMetric
 from evalforge.metrics.pass_rate import PassRateMetric
 from evalforge.runner.config import RunConfig
 from evalforge.runner.prompts import ALL_GENERATION_PROMPTS
+from evalforge.runner.prompts import extract_python as _extract_python
 from evalforge.runner.prompts import extract_sql as _extract_sql
 from evalforge.runner.result import Result
 
@@ -268,32 +269,48 @@ class Orchestrator:
         model_id: str,
         judges: list[Judge],
     ) -> Result:
-        schema_text = SchemaIntrospector(example.db_path).create_table_ddl()
+        # Branch on dataset family. SQL benchmarks (Spider/BIRD/adversarial)
+        # need a schema_text and a SQL extractor; HumanEval skips both
+        # and consumes example.task_data via the metric ctx.
+        is_sql_domain = example.db_path is not None
+        if is_sql_domain:
+            schema_text = SchemaIntrospector(example.db_path).create_table_ddl()
+        else:
+            schema_text = ""
+
         user_message = self._gen_prompt.render(schema_text=schema_text, question=example.question)
         response = await adapter.complete(
             user_message,
             system=self._gen_prompt.system,
             temperature=0.0,
         )
-        predicted_sql = _extract_sql(response.text)
+        prediction = (
+            _extract_sql(response.text) if is_sql_domain else _extract_python(response.text)
+        )
 
-        metric_ctx: dict[str, Any] = {"db_path": str(example.db_path)}
+        metric_ctx: dict[str, Any] = {
+            "db_path": str(example.db_path) if example.db_path else None,
+            **example.task_data,
+        }
         metric_scores: dict[str, float] = {}
         metric_details: dict[str, dict] = {}
         for metric_name, metric in self._metrics.items():
-            m_result: MetricResult = metric(predicted_sql, example.gold, metric_ctx)
+            m_result: MetricResult = metric(prediction, example.gold, metric_ctx)
             metric_scores[metric_name] = m_result.score
             metric_details[metric_name] = dict(m_result.details)
 
+        # Judges are SQL-specific today (their prompts assume SQL); skip
+        # for non-SQL domains. Adding code-gen judges is a future hook.
         judge_verdicts: list[dict] = []
-        for judge in judges:
-            v = await judge.judge(
-                question=example.question,
-                gold_sql=example.gold,
-                predicted_sql=predicted_sql,
-                schema_text=schema_text,
-            )
-            judge_verdicts.append(v.model_dump())
+        if is_sql_domain:
+            for judge in judges:
+                v = await judge.judge(
+                    question=example.question,
+                    gold_sql=example.gold,
+                    predicted_sql=prediction,
+                    schema_text=schema_text,
+                )
+                judge_verdicts.append(v.model_dump())
 
         return Result(
             example_id=example.id,
@@ -304,7 +321,7 @@ class Orchestrator:
             question=example.question,
             gold=example.gold,
             raw_response=response.text,
-            prediction=predicted_sql,
+            prediction=prediction,
             input_tokens=response.input_tokens,
             output_tokens=response.output_tokens,
             cost_usd=response.cost_usd,

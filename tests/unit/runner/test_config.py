@@ -58,6 +58,7 @@ def test_supported_metrics_set_matches_metric_names() -> None:
         "execution_accuracy",
         "exact_set_match",
         "component_match",
+        "pass_rate",
     }
 
 

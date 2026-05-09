@@ -268,3 +268,98 @@ async def test_metric_details_persist_into_result() -> None:
     [result] = await orch.run()
     assert "error_class" in result.metric_details["execution_accuracy"]
     assert "predicted_canonical" in result.metric_details["exact_set_match"]
+
+
+@pytest.mark.fast
+async def test_humaneval_branch_runs_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    """End-to-end HumanEval smoke: a mock adapter that returns the
+    canonical solution should produce pass_rate=1.0. Exercises the
+    non-SQL branch of the orchestrator: no schema, extract_python,
+    no judges, ctx populated from task_data."""
+    from evalforge.runner.config import RunConfig
+    from evalforge.runner.mock import MockAdapter
+    from evalforge.runner.orchestrator import Orchestrator, _UniformExample
+
+    # The "gold" candidate code that solves the canonical add-task.
+    gold_code = "def add(a, b):\n    return a + b\n"
+    test_code = (
+        "def check(candidate):\n"
+        "    assert candidate(1, 2) == 3\n"
+        "    assert candidate(0, 0) == 0\n"
+        "check(add)\n"
+    )
+
+    examples = [
+        _UniformExample(
+            id="HumanEval/0",
+            dataset_name="humaneval",
+            db_id="HumanEval/0",
+            question='def add(a, b):\n    """Return a + b."""\n',
+            gold=gold_code,
+            db_path=None,
+            task_data={"test_code": test_code, "entry_point": "add"},
+        )
+    ]
+    cfg = RunConfig(
+        name="he-smoke",
+        dataset="humaneval",
+        models=["m1"],
+        metrics=["pass_rate"],
+        prompt_version="humaneval.v1",
+        mlflow={"enabled": False},
+    )
+    orch = Orchestrator(
+        cfg,
+        adapter_factory=lambda _m: MockAdapter(text=gold_code),
+        examples=examples,
+    )
+    [result] = await orch.run()
+    assert result.metric_scores["pass_rate"] == 1.0
+    assert result.dataset_name == "humaneval"
+    assert result.prediction.strip() == gold_code.strip()
+    # No judges configured + non-SQL domain -> no verdicts.
+    assert result.judge_verdicts == []
+
+
+@pytest.mark.fast
+async def test_humaneval_strips_python_code_fence_in_extraction() -> None:
+    """LLMs commonly wrap Python in ```python fences; extract_python
+    must strip them before the sandbox tries to exec the snippet."""
+    from evalforge.runner.config import RunConfig
+    from evalforge.runner.mock import MockAdapter
+    from evalforge.runner.orchestrator import Orchestrator, _UniformExample
+
+    fenced = "```python\ndef add(a, b):\n    return a + b\n```"
+    examples = [
+        _UniformExample(
+            id="HumanEval/0",
+            dataset_name="humaneval",
+            db_id="HumanEval/0",
+            question="def add(a, b):\n    pass\n",
+            gold="def add(a, b):\n    return a + b\n",
+            db_path=None,
+            task_data={
+                "test_code": "assert add(1, 2) == 3\n",
+                "entry_point": "add",
+            },
+        )
+    ]
+    cfg = RunConfig(
+        name="he-fence",
+        dataset="humaneval",
+        models=["m1"],
+        metrics=["pass_rate"],
+        prompt_version="humaneval.v1",
+        mlflow={"enabled": False},
+    )
+    orch = Orchestrator(
+        cfg,
+        adapter_factory=lambda _m: MockAdapter(text=fenced),
+        examples=examples,
+    )
+    [result] = await orch.run()
+    assert result.metric_scores["pass_rate"] == 1.0
+    # The fence is gone in the persisted prediction.
+    assert "```" not in result.prediction
+    # The raw response is preserved for the dashboard's drill-down.
+    assert "```" in result.raw_response
