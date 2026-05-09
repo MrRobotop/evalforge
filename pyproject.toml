@@ -66,14 +66,24 @@ target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "B", "UP", "S", "RUF"]
+# D101/D102/D103/D401 enforce that public classes / methods / functions
+# in src/evalforge have a docstring written in imperative mood. We
+# deliberately don't enable the cosmetic D rules (D107 init, D205
+# blank-line, D209 quote-position, D403 capitalization) -- they're
+# noise more often than signal.
+select = ["E", "F", "I", "N", "B", "UP", "S", "RUF", "D101", "D102", "D103", "D401"]
 ignore = []
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
 
 [tool.ruff.lint.per-file-ignores]
 # Tests use assert (S101) and may use hardcoded test data flagged as secrets (S105/S106).
 # Hypothesis-driven tests sometimes need pseudo-random (S311).
-"tests/**/*" = ["S101", "S105", "S106", "S311"]
-"scripts/**/*" = ["S101"]
+# Test functions are self-documenting via their names; the D rules add noise without signal.
+"tests/**/*" = ["S101", "S105", "S106", "S311", "D101", "D102", "D103", "D401"]
+# Scripts mostly expose click commands whose --help is the user-facing doc.
+"scripts/**/*" = ["S101", "D101", "D102", "D103", "D401"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["evalforge"]

@@ -55,6 +55,7 @@ def _best_per_metric(rows: list) -> dict[str, str]:
 
 
 def render() -> None:
+    """Render the Overview dashboard page."""
     st.title("Overview")
     path = get_results_path()
     if not path.exists():

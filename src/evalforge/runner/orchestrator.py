@@ -192,6 +192,7 @@ class Orchestrator:
         *,
         on_progress: ProgressCallback | None = None,
     ) -> list[Result]:
+        """Run the dataset x models x metrics sweep and return sorted ``Result`` rows."""
         all_examples = (
             self._examples_override
             if self._examples_override is not None

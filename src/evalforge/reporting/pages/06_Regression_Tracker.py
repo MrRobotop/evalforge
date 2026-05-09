@@ -38,6 +38,7 @@ def _load(path_str: str) -> list[dict]:
 
 
 def render() -> None:
+    """Render the Regression Tracker dashboard page."""
     st.title("Regression Tracker")
 
     baseline_path = _baseline_path()

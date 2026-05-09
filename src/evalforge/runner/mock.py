@@ -39,6 +39,7 @@ class MockAdapter(ModelAdapter):
         max_tokens: int = 1024,
         seed: int | None = None,
     ) -> ModelResponse:
+        """Return a deterministic ``ModelResponse``; record the call args."""
         self.calls.append(
             {
                 "prompt": prompt,

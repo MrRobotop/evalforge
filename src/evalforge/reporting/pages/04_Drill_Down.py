@@ -52,6 +52,7 @@ def _unified_diff(gold: str, predicted: str) -> str:
 
 
 def render() -> None:
+    """Render the Drill Down dashboard page."""
     st.title("Drill Down")
     path = get_results_path()
     if not path.exists():

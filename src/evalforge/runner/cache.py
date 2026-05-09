@@ -37,6 +37,7 @@ class ResponseCache:
 
     @property
     def directory(self) -> Path:
+        """Return the on-disk directory backing the cache."""
         return self._dir
 
     @staticmethod
@@ -49,6 +50,7 @@ class ResponseCache:
         max_tokens: int,
         seed: int | None,
     ) -> str:
+        """Return the SHA-256 cache key for the given call signature."""
         payload: dict[str, Any] = {
             "model_id": model_id,
             "system": system,
@@ -61,6 +63,7 @@ class ResponseCache:
         return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
     def get(self, key: str) -> ModelResponse | None:
+        """Return the cached ``ModelResponse`` for ``key``, or ``None`` on miss."""
         stored = self._cache.get(key)
         if stored is None:
             return None
@@ -73,9 +76,11 @@ class ResponseCache:
             return None
 
     def set(self, key: str, response: ModelResponse) -> None:
+        """Persist ``response`` under ``key``."""
         self._cache.set(key, response.model_dump())
 
     def close(self) -> None:
+        """Close the underlying disk cache handle."""
         self._cache.close()
 
     def __enter__(self) -> ResponseCache:

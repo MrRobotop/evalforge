@@ -48,6 +48,7 @@ def _load(path_str: str) -> list[dict]:
 
 
 def render() -> None:
+    """Render the Judge Calibration dashboard page."""
     st.title("Judge Calibration")
     path = _path()
     rows = _load(str(path))

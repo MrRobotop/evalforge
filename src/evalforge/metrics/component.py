@@ -124,6 +124,7 @@ class ComponentMatchMetric:
     name = "component_match"
 
     def __call__(self, predicted_sql: str, gold_sql: str, db_path: str | Path) -> MetricResult:
+        """Return mean per-clause F1 with the per-clause breakdown in ``details``."""
         pred_clauses = _extract_clauses(predicted_sql)
         gold_clauses = _extract_clauses(gold_sql)
 

@@ -32,6 +32,7 @@ class GenerationPrompt:
     user_template: str
 
     def render(self, *, schema_text: str, question: str) -> str:
+        """Substitute ``schema_text`` and ``question`` into the user template."""
         return self.user_template.format(
             schema_text=schema_text or "(schema omitted)",
             question=question,

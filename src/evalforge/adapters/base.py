@@ -49,4 +49,5 @@ class ModelAdapter(ABC):
         temperature: float = 0.0,
         max_tokens: int = 1024,
         seed: int | None = None,
-    ) -> ModelResponse: ...
+    ) -> ModelResponse:
+        """Return a ``ModelResponse`` for ``prompt`` from the underlying model."""

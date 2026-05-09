@@ -36,6 +36,8 @@ class EvalExample(BaseModel):
 
 @dataclass(frozen=True)
 class Column:
+    """One row of a SQLite ``PRAGMA table_info`` result."""
+
     name: str
     type: str
     nullable: bool
@@ -54,6 +56,7 @@ class SchemaIntrospector:
 
     @classmethod
     def from_example(cls, example: EvalExample) -> SchemaIntrospector:
+        """Build an introspector for ``example.db_path``."""
         return cls(example.db_path)
 
     def _connect(self) -> sqlite3.Connection:
@@ -62,6 +65,7 @@ class SchemaIntrospector:
         return sqlite3.connect(uri, uri=True)
 
     def list_tables(self) -> list[str]:
+        """Return user-defined tables in alphabetical order."""
         sql = (
             "SELECT name FROM sqlite_master "
             "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
@@ -71,6 +75,7 @@ class SchemaIntrospector:
             return [row[0] for row in con.execute(sql)]
 
     def list_columns(self, table: str) -> list[Column]:
+        """Return ``Column`` rows for ``table`` in PRAGMA order."""
         # PRAGMA table_info returns: cid, name, type, notnull, dflt_value, pk
         # Identifier interpolation is required (PRAGMA does not bind params);
         # the table name is sourced from list_tables(), which returns sqlite_master

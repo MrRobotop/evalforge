@@ -96,6 +96,7 @@ def _load_dev(
 
 
 def load_spider_dev() -> list[EvalExample]:
+    """Load Spider's dev split from ``$EVALFORGE_DATA_ROOT/spider``."""
     root = _data_root()
     return _load_dev(
         dataset_name="spider",
@@ -108,6 +109,7 @@ def load_spider_dev() -> list[EvalExample]:
 
 
 def load_bird_dev() -> list[EvalExample]:
+    """Load BIRD's dev split from ``$EVALFORGE_DATA_ROOT/bird``."""
     root = _data_root()
     return _load_dev(
         dataset_name="bird",
