@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 
 def _response_cache_cls() -> type:
-    """Resolved lazily to break the runner↔adapters circular import."""
+    """Resolve ``ResponseCache`` lazily to break the runner-adapters import cycle."""
     from evalforge.runner.cache import ResponseCache
 
     return ResponseCache
@@ -66,6 +66,7 @@ class LiteLLMAdapter(ModelAdapter):
         max_tokens: int = 1024,
         seed: int | None = None,
     ) -> ModelResponse:
+        """Return cached or freshly-fetched ``ModelResponse`` for ``prompt``."""
         key = _response_cache_cls().make_key(
             model_id=self.model_id,
             system=system,

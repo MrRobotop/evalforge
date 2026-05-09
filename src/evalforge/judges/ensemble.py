@@ -62,6 +62,7 @@ class EnsembleJudge(Judge):
         predicted_sql: str,
         schema_text: str = "",
     ) -> JudgeVerdict:
+        """Run constituent judges in parallel and resolve ties via ``tie_break``."""
         verdicts = await asyncio.gather(
             *[
                 j.judge(

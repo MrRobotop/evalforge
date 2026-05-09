@@ -54,4 +54,8 @@ class Judge(ABC):
         gold_sql: str,
         predicted_sql: str,
         schema_text: str = "",
-    ) -> JudgeVerdict: ...
+    ) -> JudgeVerdict:
+        """Return a verdict on whether ``predicted_sql`` answers ``question``.
+
+        ``correct=None`` means the judge abstained (preferred over a
+        guess when the model is unsure)."""

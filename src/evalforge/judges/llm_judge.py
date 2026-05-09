@@ -50,6 +50,7 @@ class LLMJudge(Judge):
         predicted_sql: str,
         schema_text: str = "",
     ) -> JudgeVerdict:
+        """Call the underlying model with the configured prompt and parse a verdict."""
         user_message = self._prompt.render(
             question=question,
             gold_sql=gold_sql,

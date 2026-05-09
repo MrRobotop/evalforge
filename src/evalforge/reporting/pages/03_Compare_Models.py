@@ -106,6 +106,7 @@ def _contingency_grid(cmp) -> None:
 
 
 def render() -> None:
+    """Render the Compare Models dashboard page."""
     st.title("Compare Models")
     path = get_results_path()
     if not path.exists():

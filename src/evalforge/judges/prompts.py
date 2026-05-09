@@ -50,6 +50,7 @@ class JudgePrompt:
         predicted_sql: str,
         schema_text: str = "",
     ) -> str:
+        """Substitute the example fields into ``user_template``."""
         return self.user_template.format(
             question=question,
             gold_sql=gold_sql,

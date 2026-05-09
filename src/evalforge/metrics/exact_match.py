@@ -86,6 +86,7 @@ class ExactSetMatchMetric:
     name = "exact_set_match"
 
     def __call__(self, predicted_sql: str, gold_sql: str, db_path: str | Path) -> MetricResult:
+        """Return 1.0 iff canonical-form predicted SQL equals canonical-form gold."""
         pred_canon = _canonicalize(predicted_sql)
         gold_canon = _canonicalize(gold_sql)
         equal = pred_canon == gold_canon

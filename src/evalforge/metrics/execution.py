@@ -55,6 +55,7 @@ class ExecutionAccuracyMetric:
         self._timeout_s = timeout_s
 
     def __call__(self, predicted_sql: str, gold_sql: str, db_path: str | Path) -> MetricResult:
+        """Execute both queries and score 1.0 iff their result sets are equivalent."""
         pred = execute(db_path, predicted_sql, timeout_s=self._timeout_s)
         gold = execute(db_path, gold_sql, timeout_s=self._timeout_s)
         report = results_equivalent(pred, gold, gold_sql=gold_sql)

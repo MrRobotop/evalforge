@@ -43,6 +43,7 @@ def _render_pareto_svg(points_payload: list[dict], out_path: str) -> str:
 
 
 def render() -> None:
+    """Render the Cost Quality dashboard page."""
     st.title("Cost / Quality")
     path = get_results_path()
     if not path.exists():

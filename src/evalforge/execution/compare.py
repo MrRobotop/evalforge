@@ -47,6 +47,14 @@ from evalforge.execution.sandbox import QueryResult
 
 @dataclass(frozen=True)
 class EquivalenceReport:
+    """Outcome of a result-set equivalence check.
+
+    ``equivalent`` is the binary verdict; ``reason`` carries a short
+    human-readable string when the verdict is False (e.g.
+    ``"row count mismatch"``) so callers don't have to reproduce the
+    comparison to explain a failure.
+    """
+
     equivalent: bool
     reason: str | None = None
 

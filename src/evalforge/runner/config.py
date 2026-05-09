@@ -49,6 +49,8 @@ SUPPORTED_METRICS: frozenset[str] = frozenset(
 
 
 class MLflowConfig(BaseModel):
+    """MLflow tracking section of a ``RunConfig``."""
+
     enabled: bool = True
     tracking_uri: str = "./mlruns"
     experiment: str = "text-to-sql"

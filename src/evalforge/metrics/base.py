@@ -45,4 +45,6 @@ class Metric(Protocol):
 
     name: str
 
-    def __call__(self, predicted_sql: str, gold_sql: str, db_path: str) -> MetricResult: ...
+    def __call__(self, predicted_sql: str, gold_sql: str, db_path: str) -> MetricResult:
+        """Score ``predicted_sql`` against ``gold_sql`` and return a ``MetricResult``."""
+        ...
