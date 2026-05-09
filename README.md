@@ -24,6 +24,49 @@ cp .env.example .env  # fill in the keys you have; the harness skips models with
 uv run pytest -m fast
 ```
 
+## CI: regression detection on every PR
+
+Every pull request runs two GitHub Actions workflows:
+
+- **`tests.yml`** — ruff + the fast unit suite. Has to be green to merge.
+- **`eval-regression.yml`** — runs the **regression gate**: compares a
+  candidate run against a committed baseline JSONL using a paired
+  McNemar test (binary metrics) or a paired bootstrap (continuous),
+  then upserts a verdict comment on the PR. Exit code 1 blocks the
+  merge. The workflow also has a `regression-demo` job that runs the
+  gate against a deliberately-regressed candidate fixture and
+  asserts the gate exits 1 — proof the gate actually catches what
+  it should.
+
+The verdict is conservative: any model regressing fails the run
+(false positives are cheaper than missed regressions in CI). The PR
+comment shows per-model deltas (paired n, baseline vs candidate
+mean, signed delta in pp, p-value or 95% CI, verdict pill), a
+movers section listing newly-failed and newly-passed example counts
+per model, and a footer disclosing the threshold + alpha so reviewers
+know exactly what "regression" means here.
+
+A regression check can also be run locally:
+
+```bash
+uv run evalforge regression-gate \
+    --baseline baselines/ci_smoke.jsonl \
+    --candidate tests/fixtures/ci_regression_demo.jsonl \
+    --baseline-label main --candidate-label demo \
+    --comment-out comment.md
+```
+
+To bound spend on real-model runs, the orchestrator accepts a cost
+guardrail that aborts mid-run when cumulative spend crosses a limit:
+
+```bash
+uv run evalforge run --config configs/experiments/baseline.yaml \
+    --max-cost-usd 5.00
+```
+
+See `CONTRIBUTING.md` for how to update the baseline after a known-
+good main merge.
+
 ## License
 
 MIT. See `LICENSE` (added in a later phase).

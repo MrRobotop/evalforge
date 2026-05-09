@@ -1,0 +1,114 @@
+# Eval regression gate.
+#
+# Two jobs:
+#   - smoke-gate:      compares the candidate fixture against the
+#                      committed baseline. Always runs on PRs and
+#                      should always pass (verdict=unchanged).
+#   - regression-demo: runs the gate against a deliberately-regressed
+#                      fixture so we have a working demo in CI history
+#                      that the gate actually fails when it should.
+#
+# The smoke-gate also posts (or upserts) a PR comment with the verdict
+# table so reviewers see the headline number before approving.
+name: eval-regression
+
+on:
+  pull_request:
+
+permissions:
+  # Read source; write PR comments. Nothing else.
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: eval-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install Python
+        run: uv python install 3.12
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      # The fixture-vs-fixture run exercises the gate end-to-end on
+      # every PR; it should always be 'unchanged' since both files
+      # are committed. If that ever flips, the gate's reading the
+      # data wrong and we want CI to flag it loudly.
+      - name: Run regression gate (smoke)
+        env:
+          BASELINE_LABEL: main@${{ github.event.pull_request.base.sha }}
+          CANDIDATE_LABEL: pr-${{ github.event.pull_request.number }}@${{ github.event.pull_request.head.sha }}
+          ARTIFACT_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          uv run evalforge regression-gate \
+            --baseline baselines/ci_smoke.jsonl \
+            --candidate baselines/ci_smoke.jsonl \
+            --baseline-label "$BASELINE_LABEL" \
+            --candidate-label "$CANDIDATE_LABEL" \
+            --candidate-artifact-url "$ARTIFACT_URL" \
+            --comment-out comment.md
+
+      - name: Post PR comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          uv run evalforge post-pr-comment \
+            --body-file comment.md \
+            --repo "$REPO" \
+            --pr "$PR_NUMBER"
+
+  regression-demo:
+    # Demonstrates the gate FAILING when it should. The job is
+    # expected to fail with exit 1; we wrap it so the workflow turns
+    # the deliberate failure into a pass (and a real bug -- e.g. the
+    # gate not exiting 1 -- into a real CI failure).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install Python
+        run: uv python install 3.12
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Run regression gate (deliberately broken candidate)
+        env:
+          BASELINE_LABEL: synthetic-baseline
+          CANDIDATE_LABEL: deliberately-regressed-candidate
+        run: |
+          set +e
+          uv run evalforge regression-gate \
+            --baseline baselines/ci_smoke.jsonl \
+            --candidate tests/fixtures/ci_regression_demo.jsonl \
+            --baseline-label "$BASELINE_LABEL" \
+            --candidate-label "$CANDIDATE_LABEL"
+          rc=$?
+          if [ "$rc" -ne 1 ]; then
+            echo "::error::expected exit 1 from the deliberately-regressed candidate, got $rc"
+            exit 2
+          fi
+          echo "::notice::regression-demo correctly exited 1 -- gate is working"

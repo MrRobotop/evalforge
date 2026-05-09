@@ -38,6 +38,13 @@ All notable changes to this project will be documented here. Format follows [Kee
 - Regression Tracker: total-mover headline (newly failed vs newly passed across all model/metric slices), per-model expanders sorted by regression count, color-coded delta legend.
 - Judge Calibration: best-judge card with kappa-band classification, sorted-by-kappa-desc table, ranked heatmap.
 - Pareto SVG is `@st.cache_data`-keyed on the points payload so it doesn't regenerate every render.
+- Phase 10 — CI regression detection: `--max-cost-usd` cost guardrail on `evalforge run` (composes with the rich progress bar; raises `CostBudgetExceeded` mid-run when cumulative spend crosses the limit, exits 1 without persisting partial results so re-runs aren't double-billed).
+- `evalforge regression-gate` (paired McNemar for binary metrics, paired bootstrap for continuous; conservative aggregation: any model regressing fails the run; misconfigured runs without paired models fail loudly with exit 1), plus pure markdown PR-comment renderer (`render_pr_comment` — verdict header, per-model table with method-labelled significance, movers section suppressed when empty, threshold/alpha disclosure footer) and `gh`-CLI upsert glue (`upsert_pr_comment` — list+PATCH if marker found, else POST; injectable runner so unit tests script responses without subprocess).
+- `evalforge update-baseline` (validate-then-copy; refuses empty source files), `evalforge post-pr-comment` (idempotent comment upsert with `--dry-run` and `EVALFORGE_PR_COMMENT_DRY_RUN=1` for CI debugging without auth), `mock` and `mock:<sql>` adapter aliases recognised by `_default_adapter_factory` so configs can run without API keys.
+- `.github/workflows/tests.yml` (lint + fast suite on every push/PR) and `.github/workflows/eval-regression.yml` (smoke gate posts PR comment + regression-demo job asserts the gate exits 1 on a deliberately-broken candidate).
+- `baselines/ci_smoke.jsonl` and `tests/fixtures/ci_regression_demo.jsonl` (synthesised by `scripts/build_ci_fixtures.py`; n=20 sized so a 15/0 McNemar split clears alpha=0.05).
+- `CONTRIBUTING.md` covering the PR checklist, the gate's defaults, and how to promote a known-good candidate to the new baseline.
+- README "CI: regression detection on every PR" section explaining the gate's verdict policy and the headline guardrail flag.
 
 ### Notes
 - `litellm_adapter.py` resolves `ResponseCache` lazily (module-level helper) to break a real circular import that surfaces only when downstream code imports `evalforge.runner.prompts` before importing `evalforge.adapters`.

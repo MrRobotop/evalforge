@@ -71,6 +71,26 @@ _METRIC_REGISTRY: dict[str, Callable[[float], Metric]] = {
 
 
 def _default_adapter_factory(model_id: str) -> ModelAdapter:
+    """Resolve a config-level model id to a live adapter.
+
+    Two flavours are recognised without API keys, used by CI smoke
+    runs and contributors testing the harness end-to-end:
+
+    - ``mock``                 -> ``MockAdapter`` returning ``SELECT 1``.
+    - ``mock:<canned-sql>``    -> ``MockAdapter`` returning ``<canned-sql>``
+                                  (everything after the first colon).
+
+    Anything else routes to ``LiteLLMAdapter`` for real provider calls.
+    """
+    if model_id == "mock":
+        from evalforge.runner.mock import MockAdapter
+
+        return MockAdapter()
+    if model_id.startswith("mock:"):
+        from evalforge.runner.mock import MockAdapter
+
+        canned = model_id.split(":", 1)[1]
+        return MockAdapter(model_id=model_id, text=canned)
     return LiteLLMAdapter(model_id)
 
 

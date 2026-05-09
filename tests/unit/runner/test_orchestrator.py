@@ -8,7 +8,32 @@ import pytest
 
 from evalforge.runner.config import RunConfig
 from evalforge.runner.mock import MockAdapter
-from evalforge.runner.orchestrator import Orchestrator, _UniformExample
+from evalforge.runner.orchestrator import (
+    Orchestrator,
+    _default_adapter_factory,
+    _UniformExample,
+)
+
+
+@pytest.mark.fast
+def test_default_adapter_factory_returns_mock_for_mock_id() -> None:
+    """The CI workflow runs without API keys -- this is the contract
+    that lets ``models: [mock]`` work in a config."""
+    adapter = _default_adapter_factory("mock")
+    assert isinstance(adapter, MockAdapter)
+
+
+@pytest.mark.fast
+def test_default_adapter_factory_recognises_mock_canned_text() -> None:
+    """``mock:<sql>`` lets a config pin the canned response so the
+    smoke run produces a *known* execution-accuracy mix without
+    hardcoding it in the codebase."""
+    adapter = _default_adapter_factory("mock:SELECT 42")
+    assert isinstance(adapter, MockAdapter)
+    # Internal field is OK to assert on here -- it's part of how the
+    # CI smoke pins its expected SQL.
+    assert adapter._text == "SELECT 42"  # type: ignore[attr-defined]
+
 
 _FIXTURE_DB = Path(__file__).resolve().parents[2] / "fixtures" / "tiny.sqlite"
 
