@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200" role="img" aria-labelledby="title desc">
+  <title id="title">Cost / Accuracy Pareto frontier (pending)</title>
+  <desc id="desc">Placeholder until the first 5-model Spider dev run lands.</desc>
+  <rect width="600" height="200" fill="#f5f5f5" stroke="#ccc"/>
+  <text x="300" y="95" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="16" fill="#333">Pareto frontier — pending real-model run</text>
+  <text x="300" y="120" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="12" fill="#777">scripts/render_readme_assets.py --results &lt;path&gt;</text>
+</svg>

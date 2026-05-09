@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+title: "evalforge: A multi-method LLM evaluation harness for text-to-SQL"
+message: "If you use this project in academic work or in a portfolio reference, please cite it as below."
+type: software
+authors:
+  - given-names: Rishabh
+    family-names: Patil
+    email: rishabhashokpatil@gmail.com
+repository-code: "https://github.com/rishabhpatil/evalforge"
+url: "https://github.com/rishabhpatil/evalforge"
+abstract: >-
+  evalforge is an open-source LLM evaluation harness built around three
+  stacked methodologies for text-to-SQL: deterministic execution accuracy,
+  semantic result-set equivalence, and a calibrated LLM-as-judge. It
+  reports every metric with a confidence interval, calibrates judges
+  against human gold labels (Cohen's kappa), tracks cost / latency /
+  quality Pareto frontiers, and integrates a paired-test regression gate
+  into CI so quality regressions are caught on every pull request.
+keywords:
+  - llm-evaluation
+  - text-to-sql
+  - mlops
+  - llm-as-judge
+  - regression-testing
+  - confidence-intervals
+license: MIT
+version: 0.0.1
