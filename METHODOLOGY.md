@@ -5,6 +5,19 @@ quality, what each number means, and the limits we openly acknowledge.
 A hiring manager or downstream consumer should be able to read this
 front-to-back and know exactly what *not* to over-interpret.
 
+## Contents
+
+- [Metrics](#metrics) — Execution Accuracy, Exact Set Match, Component Matching.
+- [LLM-as-Judge with calibration](#llm-as-judge-with-calibration) — what the judge measures, prompt variants, the calibration set, ensemble tie-breaks.
+- [Adversarial test set](#adversarial-test-set) — categories, draft → review → verify pipeline, what the small-sample numbers don't say.
+- [The orchestrator (`evalforge run`)](#the-orchestrator-evalforge-run) — determinism, cost transparency, MLflow logging, prompt versioning.
+- [Statistical reporting](#statistical-reporting) — when to use Wilson vs bootstrap, why paired tests, Pareto-frontier sense.
+- [The dashboard (`make dashboard`)](#the-dashboard-make-dashboard) — page-by-page, what each page enforces methodologically.
+- [The regression gate (CI)](#the-regression-gate-ci) — verdict policy, threshold/alpha defaults, conservative aggregation.
+- [Known limitations](#known-limitations) — what evalforge does *not* tell you.
+- [Reproducibility](#reproducibility) — what's pinned, what tolerance is acceptable.
+- [Appendix: how to verify each claim](#appendix-how-to-verify-each-claim) — every methodology claim maps to a test you can run locally.
+
 ---
 
 ## Metrics
@@ -480,14 +493,81 @@ never re-aggregate the underlying numbers.
 
 ---
 
-## What we don't claim
+## The regression gate (CI)
 
-- evalforge does not predict model performance on out-of-distribution
-  schemas.
-- It does not detect prompt injection or jailbreaks.
-- It does not measure latency or throughput beyond per-call wall-clock
-  surfaced in `MetricResult.details` and `ModelResponse.latency_ms`.
-- It does not certify models for production use.
+Every pull request runs `evalforge regression-gate` against a
+committed `baselines/<config>.jsonl`. The gate's contract:
+
+- For each model present in **both** runs, run a paired test
+  (McNemar exact-binomial for binary metrics, paired bootstrap for
+  continuous). Models in only one run are dropped silently from
+  the per-model table; the run-level verdict still considers them.
+- Classify each model: **regressed** if delta ≤ `--threshold` *and*
+  the test rejects "no change" at `--alpha`; **improved** if delta
+  > 0 *and* significant; otherwise **unchanged**. Defaults are
+  `threshold = -0.02` (2 pp drop) and `alpha = 0.05`.
+- Aggregate to a run-level verdict **conservatively**: any model
+  regressing → run regresses. Better one false alarm than one
+  silent regression in CI.
+- Misconfigured runs (zero paired models — e.g. baseline and
+  candidate evaluated different model lists) → verdict
+  `unchanged` but **exit code 1**. The PR comment surfaces the
+  cause; the CI step turns red so the bad config isn't ignored.
+
+The gate's PR comment is rendered by a *pure* markdown formatter;
+the GitHub CLI glue lives in a separate module so the formatter is
+fully unit-testable without auth. A marker comment
+(`<!-- evalforge-pr-comment -->`) makes the upsert idempotent: CI
+runs every push and the same comment updates in place rather than
+appending a new one each time.
+
+The companion `regression-demo` job runs the gate against a
+deliberately-regressed fixture and asserts exit code 1, so CI
+history shows the gate working — not just passing. The
+demo fixture is sized (n = 20) so a 15/0 McNemar split clears
+α = 0.05; a smaller fixture would hit the gate's small-n honesty
+wall and the demo would silently mislead.
+
+---
+
+## Known limitations
+
+evalforge is built to be honest about its own scope. The following
+are *known* limitations, not bugs to fix:
+
+- **No out-of-distribution claim.** Spider and BIRD numbers do not
+  predict performance on a novel schema or domain. The adversarial
+  set probes specific failure modes (negation, schema perturbation,
+  null semantics, etc.) but it is not a general OOD benchmark.
+- **No safety / robustness.** evalforge does not detect prompt
+  injection, jailbreaks, data-exfiltration patterns, or hallucinated
+  schema references. A model that scores high here may still be
+  unsafe; that's outside this project's scope.
+- **Latency is per-call only.** `ModelResponse.latency_ms` and
+  `MetricResult.details` capture wall-clock for the single call;
+  evalforge does not benchmark throughput, concurrency limits, or
+  tail latency under load.
+- **Cost is provider-list-price.** `pricing.yaml` records list
+  prices as of the date in the file. Negotiated rates, volume
+  discounts, and Anthropic / OpenAI batch APIs are not modelled.
+  Models without a `pricing.yaml` entry have `cost_usd = None` and
+  are excluded from cost roll-ups (never zeroed — that would lie).
+- **Judge calibration is per-config.** A judge calibrated on
+  Spider-style queries does not transfer to BIRD or to a new
+  domain. The kappa-vs-human numbers ship with the calibration set
+  they were measured on, and the dashboard's Judge Calibration
+  page warns when a judge is being used outside that set.
+- **Adversarial set is small.** The seed corpus is hand-curated and
+  intentionally small (5 examples in `tests/fixtures/`). Pass-rate
+  numbers on the adversarial set carry **wide CIs**; treat them as
+  *qualitative* signals, not headline numbers.
+- **Single domain, today.** The flagship benchmark is text-to-SQL.
+  The eval primitives (loader / adapter / metric / judge / runner /
+  reporter) are designed to extend to a second domain (Phase 12),
+  but until that happens the abstractions have only been tested
+  against one domain.
+- **No certification.** Nothing in evalforge's output certifies a
+  model as production-ready. We surface evidence; the buyer reads it.
 
 ---
 
@@ -501,3 +581,50 @@ Every metric run is deterministic given:
 
 Reproductions within ~5% of headline numbers are expected. Reproductions
 *outside* that band are bugs we want to hear about.
+
+---
+
+## Appendix: how to verify each claim
+
+This methodology document makes several load-bearing claims. Each
+one is backed by a unit, property, or integration test that you
+can run locally. When you want to know "is this still true?", run
+the test:
+
+| Claim | Where it's tested |
+|---|---|
+| Result-set equivalence is reflexive, symmetric, multiset-invariant | `tests/property/test_compare_properties.py` (Hypothesis) |
+| Execution Accuracy correctly classifies error vs wrong vs correct | `tests/unit/metrics/test_execution.py` |
+| Exact Set Match is alias-, comment-, whitespace-invariant | `tests/unit/metrics/test_exact_match.py` |
+| Component Match excludes vacuous matches | `tests/unit/metrics/test_component.py` |
+| Metric reflexivity & symmetry hold for all three metrics | `tests/property/test_metrics_properties.py` |
+| Cohen's kappa correctly handles abstained verdicts | `tests/unit/metrics/test_agreement.py` |
+| LLM judge JSON-extracts even from messy responses | `tests/unit/judges/test_llm_judge.py` |
+| Ensemble tie-break is configurable; not hardcoded | `tests/unit/judges/test_ensemble.py` |
+| Bootstrap CI is calibrated to ~95% coverage on N(0,1) at n=50 | `tests/unit/stats/test_bootstrap.py::test_bootstrap_ci_calibration_on_normal` |
+| Wilson CI is calibrated on binomial draws at n=30 | `tests/unit/stats/test_bootstrap.py::test_wilson_ci_calibration_on_binomial` |
+| McNemar exact-binomial returns p=1 on full agreement | `tests/unit/stats/test_paired.py` |
+| Paired bootstrap CI excludes zero only when one side dominates | same file |
+| Pareto frontier sense (lower/higher-is-better) is explicit | `tests/unit/stats/test_pareto.py` |
+| Disk cache is hit-on-repeat for the same `(model, prompt, temp, seed)` | `tests/unit/runner/test_cache.py` |
+| Orchestrator is deterministic given (config, dataset, cache) | `tests/unit/runner/test_orchestrator.py::test_sample_size_subsamples_deterministically` |
+| Cost guardrail aborts mid-run, exits 1, doesn't persist partial | `tests/unit/runner/test_cost_guardrail.py` and `test_cli.py::test_run_max_cost_usd_aborts_on_budget_exceeded` |
+| Regression gate aggregates conservatively (any model regresses → run regresses) | `tests/unit/runner/test_regression_gate.py::test_compute_gate_aggregates_conservatively_one_bad_model_fails_run` |
+| Misconfigured gate (no paired models) exits 1 | same file, `test_compute_gate_skips_models_only_in_one_run` |
+| PR comment renderer suppresses the movers section when empty | `tests/unit/reporting/test_pr_comment.py` |
+| GitHub upsert is idempotent (PATCH if marker found, else POST) | `tests/unit/reporting/test_github.py::test_upsert_updates_existing_comment_in_place` |
+| Streamlit pages smoke-import cleanly under fixture data | `tests/unit/reporting/test_dashboard_pages.py` |
+| Adversarial loader errors loudly on duplicate IDs | `tests/unit/data/test_adversarial_loader.py` |
+
+Run the full set:
+
+```bash
+uv run pytest -m fast -q          # all of the above except the slow/integration tiers
+uv run pytest -m integration      # real model calls, requires .env
+uv run pytest -m slow             # dataset health (needs Spider/BIRD on disk)
+```
+
+If a claim above is no longer true, the corresponding test will
+fail. If you find a methodology claim in this document that *isn't*
+in this table, that's a documentation bug — please open an issue
+or PR.
