@@ -14,7 +14,7 @@ def metric() -> ComponentMatchMetric:
     return ComponentMatchMetric()
 
 
-_DB = "/unused"
+_CTX: dict = {}
 
 
 @pytest.mark.fast
@@ -24,7 +24,7 @@ def test_identical_sql_scores_one_with_all_clauses_perfect(
     sql = (
         "SELECT name, age FROM users WHERE age > 30 GROUP BY name HAVING count(*) > 1 ORDER BY name"
     )
-    result = metric(sql, sql, _DB)
+    result = metric(sql, sql, _CTX)
     assert result.score == 1.0
     for clause_name, f1 in result.details["per_clause_f1"].items():
         assert f1 == 1.0, f"{clause_name} should be perfect"
@@ -36,7 +36,7 @@ def test_disjoint_select_projections_score_zero_select_f1(
 ) -> None:
     pred = "SELECT id FROM users"
     gold = "SELECT name FROM users"
-    result = metric(pred, gold, _DB)
+    result = metric(pred, gold, _CTX)
     assert result.details["per_clause_f1"]["select"] == 0.0
     # Only SELECT contributes; mean = 0.0.
     assert result.score == 0.0
@@ -46,7 +46,7 @@ def test_disjoint_select_projections_score_zero_select_f1(
 def test_subset_select_yields_two_thirds_f1(metric: ComponentMatchMetric) -> None:
     pred = "SELECT id FROM users"  # 1 of 2 gold projections
     gold = "SELECT id, name FROM users"
-    result = metric(pred, gold, _DB)
+    result = metric(pred, gold, _CTX)
     # precision = 1/1 = 1.0, recall = 1/2 = 0.5, F1 = 2*1*0.5/1.5 = 0.667
     assert math.isclose(result.details["per_clause_f1"]["select"], 2 / 3, abs_tol=1e-9)
 
@@ -57,7 +57,7 @@ def test_select_match_where_mismatch_averages_to_half(
 ) -> None:
     pred = "SELECT name FROM users WHERE age > 30"
     gold = "SELECT name FROM users WHERE age > 50"
-    result = metric(pred, gold, _DB)
+    result = metric(pred, gold, _CTX)
     per_clause = result.details["per_clause_f1"]
     assert per_clause["select"] == 1.0
     assert per_clause["where"] == 0.0
@@ -70,7 +70,7 @@ def test_predicted_missing_where_clause_scores_zero_where(
 ) -> None:
     pred = "SELECT name FROM users"
     gold = "SELECT name FROM users WHERE age > 30"
-    result = metric(pred, gold, _DB)
+    result = metric(pred, gold, _CTX)
     per_clause = result.details["per_clause_f1"]
     assert per_clause["select"] == 1.0
     assert per_clause["where"] == 0.0
@@ -84,7 +84,7 @@ def test_clauses_absent_on_both_sides_excluded_from_mean(
     # Neither query has GROUP BY / HAVING / ORDER BY; the score must come
     # from SELECT and WHERE only (both perfect → 1.0).
     sql = "SELECT name FROM users WHERE age > 30"
-    result = metric(sql, sql, _DB)
+    result = metric(sql, sql, _CTX)
     assert set(result.details["per_clause_f1"].keys()) == {"select", "where"}
     assert result.score == 1.0
 
@@ -94,7 +94,7 @@ def test_where_and_order_paren_aware(metric: ComponentMatchMetric) -> None:
     # AND inside parentheses must not be split as a top-level token.
     pred = "SELECT id FROM users WHERE (a = 1 OR b = 2) AND c = 3"
     gold = "SELECT id FROM users WHERE c = 3 AND (a = 1 OR b = 2)"
-    result = metric(pred, gold, _DB)
+    result = metric(pred, gold, _CTX)
     # Two top-level AND-tokens on each side; same set after sort.
     assert result.details["per_clause_f1"]["where"] == 1.0
     assert result.score == 1.0
@@ -108,7 +108,7 @@ def test_order_by_direction_affects_token_match(
     # clause's syntactic content for component matching.
     pred = "SELECT id FROM users ORDER BY id"
     gold = "SELECT id FROM users ORDER BY id DESC"
-    result = metric(pred, gold, _DB)
+    result = metric(pred, gold, _CTX)
     assert result.details["per_clause_f1"]["order by"] == 0.0
 
 
@@ -119,7 +119,7 @@ def test_score_is_in_unit_interval(metric: ComponentMatchMetric) -> None:
         ("SELECT id FROM users", "SELECT name FROM users"),
         ("SELECT name FROM users WHERE a=1", "SELECT name FROM users WHERE b=2"),
     ]:
-        s = metric(pred, gold, _DB).score
+        s = metric(pred, gold, _CTX).score
         assert 0.0 <= s <= 1.0
 
 
@@ -133,7 +133,7 @@ def test_details_carries_extracted_clauses(metric: ComponentMatchMetric) -> None
     result = metric(
         "SELECT a FROM t WHERE x = 1",
         "SELECT a FROM t WHERE x = 1",
-        _DB,
+        _CTX,
     )
     assert result.details["predicted_clauses"]["select"] == ["a"]
     assert result.details["predicted_clauses"]["where"] == ["x = 1"]
@@ -149,7 +149,7 @@ def test_no_tracked_clauses_falls_back_to_one(metric: ComponentMatchMetric) -> N
     # the fallback is no tracked clauses populated on either side, which
     # cannot happen for a syntactically valid SELECT statement. Verify
     # the fallback by passing trivially empty inputs.
-    result = metric("", "", _DB)
+    result = metric("", "", _CTX)
     assert result.score == 1.0
 
 
@@ -170,7 +170,7 @@ def test_disjoint_non_empty_sets_yield_zero_f1(metric: ComponentMatchMetric) -> 
     # exercises the precision+recall==0 branch of _set_f1.
     pred = "SELECT id FROM users WHERE a = 1 AND b = 2"
     gold = "SELECT id FROM users WHERE c = 3 AND d = 4"
-    result = metric(pred, gold, _DB)
+    result = metric(pred, gold, _CTX)
     assert result.details["per_clause_f1"]["where"] == 0.0
 
 

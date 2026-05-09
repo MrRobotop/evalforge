@@ -14,6 +14,7 @@ front-to-back and know exactly what *not* to over-interpret.
 - [Statistical reporting](#statistical-reporting) — when to use Wilson vs bootstrap, why paired tests, Pareto-frontier sense.
 - [The dashboard (`make dashboard`)](#the-dashboard-make-dashboard) — page-by-page, what each page enforces methodologically.
 - [The regression gate (CI)](#the-regression-gate-ci) — verdict policy, threshold/alpha defaults, conservative aggregation.
+- [Adding a second domain (HumanEval)](#adding-a-second-domain-humaneval) — what changed in the core when text-to-SQL got a code-gen sibling.
 - [Known limitations](#known-limitations) — what evalforge does *not* tell you.
 - [Reproducibility](#reproducibility) — what's pinned, what tolerance is acceptable.
 - [Appendix: how to verify each claim](#appendix-how-to-verify-each-claim) — every methodology claim maps to a test you can run locally.
@@ -530,6 +531,90 @@ wall and the demo would silently mislead.
 
 ---
 
+## Adding a second domain (HumanEval)
+
+Phase 12 added HumanEval (Python code generation, 164 problems
+from OpenAI) as the harness's second flagship domain. The point
+of doing this — beyond shipping a second number — was to *test*
+whether the harness's abstractions held up outside text-to-SQL.
+
+**Two abstraction cracks surfaced.** Both got fixed in the core
+rather than papered over with adapters or aliases.
+
+### Crack 1: the metric protocol was SQL-shaped
+
+`Metric.__call__` used to take `(predicted_sql, gold_sql, db_path)`.
+Three out of three production metrics were SQL metrics, so this
+felt like the natural shape. But for HumanEval there is no
+`db_path`; instead the metric needs `test_code` and `entry_point`
+to know what assertions to run and which function symbol to find
+in the candidate's namespace.
+
+The fix was to generalise the third argument to a generic
+`ctx: Mapping[str, Any]`. SQL metrics now read `ctx["db_path"]`;
+the new `pass_rate` metric reads `ctx["test_code"]` and
+`ctx["entry_point"]`. The orchestrator builds `ctx` from the
+example's `task_data` dict (an `_UniformExample` field that
+carries domain-specific extras the protocol shouldn't know
+about). New metrics can pick whatever keys they need from
+`ctx` without changing the type signature.
+
+### Crack 2: `Result.predicted_sql` and `Result.gold_sql` were lying
+
+These two fields stored the model's output and the reference
+answer for every example. For SQL they're well-named. For
+HumanEval, putting Python code into a field literally called
+`predicted_sql` would be a daily reminder that the field name
+is wrong. We renamed them to `prediction` and `gold` and
+migrated the committed CI baseline JSONLs (40 rows each).
+
+The Drill Down dashboard page picks `python` or `sql`
+syntax-highlighting based on `dataset_name`, so a HumanEval row
+in the dashboard renders Python correctly without per-domain
+plumbing.
+
+### What stayed unchanged
+
+- The orchestrator's async batching, MLflow tracking, disk cache,
+  cost guardrail, regression gate, and PR-comment formatter all
+  work on HumanEval without modification — the run loop is
+  domain-agnostic, and `dashboard_pages` test that the dashboard
+  smoke-imports cleanly with code-gen data via the same fixtures.
+- SQL-domain APIs (judges, schema introspector, equivalence
+  comparator, adversarial loader) kept their `predicted_sql` /
+  `gold_sql` parameter names. They're SQL-specific by design;
+  forcing them into the generic naming would have made the SQL
+  call sites less readable for no gain.
+- The headline statistical machinery (Wilson + bootstrap CIs,
+  McNemar + paired bootstrap, Pareto frontier) generalises
+  unchanged because it consumes `metric_scores` dicts, not
+  domain-specific fields. The only Phase-12 registration step
+  was adding `pass_rate` to `is_binary_metric()` so the gate
+  picks McNemar (not paired bootstrap) when comparing two
+  HumanEval runs.
+
+### What's specific to HumanEval
+
+- **Subprocess sandbox.** Every candidate runs in a fresh
+  `sys.executable` child with a wall-clock timeout (default
+  10s) and best-effort `RLIMIT_AS` / `RLIMIT_CPU` limits. LLM
+  code is never `exec`'d in the harness process. See
+  `src/evalforge/execution/python_sandbox.py`.
+- **No judges, today.** The judge layer's prompts are
+  SQL-equivalence prompts. A code-gen judge ("does this Python
+  function correctly implement the docstring?") is a sensible
+  future addition; the protocol already supports it (it's
+  abstain-or-classify, not SQL-bound), but Phase 12 didn't ship
+  one because `pass_rate` is a strict ground-truth metric and
+  doesn't need a judge sanity-check.
+- **The headline number is `pass_rate` (binary).** Same
+  Wilson-vs-bootstrap CI rule as Spider's execution accuracy.
+  HumanEval's standard reporting includes `pass@k` for k > 1;
+  evalforge ships `pass@1` only (one sample per example) — see
+  Known limitations.
+
+---
+
 ## Known limitations
 
 evalforge is built to be honest about its own scope. The following
@@ -561,11 +646,19 @@ are *known* limitations, not bugs to fix:
   intentionally small (5 examples in `tests/fixtures/`). Pass-rate
   numbers on the adversarial set carry **wide CIs**; treat them as
   *qualitative* signals, not headline numbers.
-- **Single domain, today.** The flagship benchmark is text-to-SQL.
-  The eval primitives (loader / adapter / metric / judge / runner /
-  reporter) are designed to extend to a second domain (Phase 12),
-  but until that happens the abstractions have only been tested
-  against one domain.
+- **Two domains, today.** The flagship benchmark is text-to-SQL;
+  HumanEval (Python code generation) was added in Phase 12 to
+  validate the abstractions. The shape required two breaking
+  changes in the core (metric protocol's third arg → `ctx` dict,
+  `Result.predicted_sql/gold_sql` → `prediction/gold`) — both
+  documented under "Adding a second domain (HumanEval)" above.
+  A third domain would now be a strictly additive change.
+- **HumanEval ships pass@1, not pass@k.** A single sample per
+  example, scored binary. Standard HumanEval reporting at k=10
+  or k=100 needs n samples per example with a higher-temperature
+  decode; we don't do this today. The tradeoff: pass@1 is
+  cheaper and more reproducible; pass@k surfaces the *capacity*
+  of a model rather than its single-shot reliability.
 - **No certification.** Nothing in evalforge's output certifies a
   model as production-ready. We surface evidence; the buyer reads it.
 
@@ -615,6 +708,13 @@ the test:
 | GitHub upsert is idempotent (PATCH if marker found, else POST) | `tests/unit/reporting/test_github.py::test_upsert_updates_existing_comment_in_place` |
 | Streamlit pages smoke-import cleanly under fixture data | `tests/unit/reporting/test_dashboard_pages.py` |
 | Adversarial loader errors loudly on duplicate IDs | `tests/unit/data/test_adversarial_loader.py` |
+| Python sandbox subprocess-isolates between sequential runs | `tests/unit/execution/test_python_sandbox.py::test_subprocess_isolation_between_runs` |
+| Python sandbox wall-clock timeout fires on infinite loop | `tests/unit/execution/test_python_sandbox.py::test_infinite_loop_in_candidate_times_out` |
+| Python sandbox missing entry_point fails loudly (not silent pass) | `tests/unit/execution/test_python_sandbox.py::test_missing_entry_point_is_a_fail_with_clear_error` |
+| HumanEval loader rejects duplicate task_ids | `tests/unit/data/test_humaneval_loader.py::test_load_humaneval_rejects_duplicate_task_ids` |
+| pass_rate metric raises loudly when ctx is missing test_code/entry_point | `tests/unit/metrics/test_pass_rate.py::test_missing_ctx_keys_raise_loudly` |
+| Orchestrator HumanEval branch end-to-end via MockAdapter | `tests/unit/runner/test_orchestrator.py::test_humaneval_branch_runs_end_to_end` |
+| extract_python strips ```python fences in HumanEval responses | `tests/unit/runner/test_orchestrator.py::test_humaneval_strips_python_code_fence_in_extraction` |
 
 Run the full set:
 

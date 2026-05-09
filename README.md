@@ -39,6 +39,26 @@ _Run `uv run python scripts/run_judge_calibration.py` against your calibration J
 
 _The README treats no judge as more honest than an uncalibrated one. Kappa < 0.4 (moderate agreement) means the judge is too noisy to trust as a metric — the dashboard surfaces this in the per-page glossary, and the calibration script's report flags it explicitly._
 
+### Second domain — HumanEval pass-rate
+
+The same orchestrator + dashboard + regression gate now scores Python code generation on HumanEval (164 problems from OpenAI's hand-curated benchmark). Each candidate function runs in a fresh subprocess with a wall-clock timeout — no in-process exec, no parent-process side effects:
+
+```bash
+uv run evalforge run \
+    --config configs/experiments/humaneval.yaml \
+    --results-out results/humaneval.jsonl \
+    --max-cost-usd 5.00
+```
+
+| Model | Metric | Mean | 95% CI | n | Method |
+|---|---|---:|---|---:|---|
+| `<model-id>` | pass_rate | _pending_ | _pending_ | _pending_ | _pending_ |
+| `<model-id>` | pass_rate | _pending_ | _pending_ | _pending_ | _pending_ |
+
+_Same placeholder pattern as the SQL table; populate via `scripts/render_readme_assets.py --results results/humaneval.jsonl --metric pass_rate`._
+
+The HumanEval addition stress-tested the harness's domain abstractions. The metric protocol's signature was changed from `(predicted_sql, gold_sql, db_path)` to `(prediction, gold, ctx: Mapping[str, Any])` so SQL metrics can read `ctx["db_path"]` while `pass_rate` reads `ctx["test_code"]` and `ctx["entry_point"]`. `Result.predicted_sql` and `Result.gold_sql` were renamed to `prediction` and `gold` for the same reason. The Drill Down dashboard page picks Python or SQL syntax-highlighting from `dataset_name`. Documented in `METHODOLOGY.md` under "Adding a second domain (HumanEval)".
+
 ## What makes this different
 
 Most LLM eval projects you see online are notebooks with a single accuracy number. `evalforge` is shaped like an internal tool a serious LLMOps team would actually use:

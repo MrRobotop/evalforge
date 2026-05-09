@@ -26,12 +26,14 @@ import asyncio
 import random
 import warnings
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from evalforge.adapters.base import ModelAdapter
 from evalforge.adapters.litellm_adapter import LiteLLMAdapter
 from evalforge.data.adversarial import load_adversarial_set
+from evalforge.data.humaneval import load_humaneval
 from evalforge.data.loaders import load_bird_dev, load_spider_dev
 from evalforge.data.schema import SchemaIntrospector
 from evalforge.judges.base import Judge
@@ -41,8 +43,10 @@ from evalforge.metrics.base import Metric, MetricResult
 from evalforge.metrics.component import ComponentMatchMetric
 from evalforge.metrics.exact_match import ExactSetMatchMetric
 from evalforge.metrics.execution import ExecutionAccuracyMetric
+from evalforge.metrics.pass_rate import PassRateMetric
 from evalforge.runner.config import RunConfig
 from evalforge.runner.prompts import ALL_GENERATION_PROMPTS
+from evalforge.runner.prompts import extract_python as _extract_python
 from evalforge.runner.prompts import extract_sql as _extract_sql
 from evalforge.runner.result import Result
 
@@ -53,20 +57,28 @@ JudgeFactory = Callable[[str], Judge]
 
 @dataclass(frozen=True)
 class _UniformExample:
-    """Loader-agnostic shape used inside the orchestrator."""
+    """Loader-agnostic shape used inside the orchestrator.
+
+    Generic across domains. ``db_path`` is ``None`` for non-SQL
+    datasets; ``task_data`` carries domain-specific extras the
+    orchestrator hands to metrics via the metric ``ctx`` parameter
+    (e.g. ``test_code`` and ``entry_point`` for HumanEval).
+    """
 
     id: str
     dataset_name: str
     db_id: str
     question: str
-    gold_sql: str
-    db_path: Path
+    gold: str
+    db_path: Path | None = None
+    task_data: dict[str, Any] = field(default_factory=dict)
 
 
 _METRIC_REGISTRY: dict[str, Callable[[float], Metric]] = {
     "execution_accuracy": lambda timeout_s: ExecutionAccuracyMetric(timeout_s=timeout_s),
     "exact_set_match": lambda _ts: ExactSetMatchMetric(),
     "component_match": lambda _ts: ComponentMatchMetric(),
+    "pass_rate": lambda timeout_s: PassRateMetric(timeout_s=timeout_s),
 }
 
 
@@ -111,7 +123,7 @@ def load_examples(config: RunConfig) -> list[_UniformExample]:
                 dataset_name="spider",
                 db_id=e.db_id,
                 question=e.question,
-                gold_sql=e.gold_sql,
+                gold=e.gold_sql,
                 db_path=e.db_path,
             )
             for e in load_spider_dev()
@@ -123,10 +135,29 @@ def load_examples(config: RunConfig) -> list[_UniformExample]:
                 dataset_name="bird",
                 db_id=e.db_id,
                 question=e.question,
-                gold_sql=e.gold_sql,
+                gold=e.gold_sql,
                 db_path=e.db_path,
             )
             for e in load_bird_dev()
+        ]
+    if config.dataset == "humaneval":
+        # HumanEval has no SQLite schema; db_path stays None, and the
+        # canonical solution + test_code + entry_point flow through
+        # task_data so the pass_rate metric can read them via ctx.
+        return [
+            _UniformExample(
+                id=e.task_id,
+                dataset_name="humaneval",
+                db_id=e.task_id,
+                question=e.prompt,
+                gold=e.canonical_solution,
+                db_path=None,
+                task_data={
+                    "test_code": e.test,
+                    "entry_point": e.entry_point,
+                },
+            )
+            for e in load_humaneval()
         ]
     if config.dataset == "adversarial":
         if config.adversarial_path is None:
@@ -150,7 +181,7 @@ def load_examples(config: RunConfig) -> list[_UniformExample]:
                     dataset_name="adversarial",
                     db_id=e.db_id,
                     question=e.question,
-                    gold_sql=e.gold_sql,
+                    gold=e.gold_sql,
                     db_path=db_path,
                 )
             )
@@ -238,31 +269,48 @@ class Orchestrator:
         model_id: str,
         judges: list[Judge],
     ) -> Result:
-        schema_text = SchemaIntrospector(example.db_path).create_table_ddl()
+        # Branch on dataset family. SQL benchmarks (Spider/BIRD/adversarial)
+        # need a schema_text and a SQL extractor; HumanEval skips both
+        # and consumes example.task_data via the metric ctx.
+        is_sql_domain = example.db_path is not None
+        if is_sql_domain:
+            schema_text = SchemaIntrospector(example.db_path).create_table_ddl()
+        else:
+            schema_text = ""
+
         user_message = self._gen_prompt.render(schema_text=schema_text, question=example.question)
         response = await adapter.complete(
             user_message,
             system=self._gen_prompt.system,
             temperature=0.0,
         )
-        predicted_sql = _extract_sql(response.text)
+        prediction = (
+            _extract_sql(response.text) if is_sql_domain else _extract_python(response.text)
+        )
 
+        metric_ctx: dict[str, Any] = {
+            "db_path": str(example.db_path) if example.db_path else None,
+            **example.task_data,
+        }
         metric_scores: dict[str, float] = {}
         metric_details: dict[str, dict] = {}
         for metric_name, metric in self._metrics.items():
-            m_result: MetricResult = metric(predicted_sql, example.gold_sql, str(example.db_path))
+            m_result: MetricResult = metric(prediction, example.gold, metric_ctx)
             metric_scores[metric_name] = m_result.score
             metric_details[metric_name] = dict(m_result.details)
 
+        # Judges are SQL-specific today (their prompts assume SQL); skip
+        # for non-SQL domains. Adding code-gen judges is a future hook.
         judge_verdicts: list[dict] = []
-        for judge in judges:
-            v = await judge.judge(
-                question=example.question,
-                gold_sql=example.gold_sql,
-                predicted_sql=predicted_sql,
-                schema_text=schema_text,
-            )
-            judge_verdicts.append(v.model_dump())
+        if is_sql_domain:
+            for judge in judges:
+                v = await judge.judge(
+                    question=example.question,
+                    gold_sql=example.gold,
+                    predicted_sql=prediction,
+                    schema_text=schema_text,
+                )
+                judge_verdicts.append(v.model_dump())
 
         return Result(
             example_id=example.id,
@@ -271,9 +319,9 @@ class Orchestrator:
             model_id=model_id,
             prompt_version=self._gen_prompt.version,
             question=example.question,
-            gold_sql=example.gold_sql,
+            gold=example.gold,
             raw_response=response.text,
-            predicted_sql=predicted_sql,
+            prediction=prediction,
             input_tokens=response.input_tokens,
             output_tokens=response.output_tokens,
             cost_usd=response.cost_usd,

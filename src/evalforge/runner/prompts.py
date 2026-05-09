@@ -89,3 +89,42 @@ def extract_sql(response_text: str) -> str:
 
     text = text.rstrip(";").strip()
     return text
+
+
+HUMANEVAL_V1 = GenerationPrompt(
+    version="humaneval.v1",
+    system=(
+        "You are an expert Python developer. Given a function signature "
+        "and docstring, return the *complete function definition* (signature "
+        "+ body) so it can be executed against the docstring's test cases. "
+        "Output only Python code, no markdown fences and no explanation."
+    ),
+    # HumanEval prompts already contain the full function signature +
+    # docstring; the question text IS the prompt. The schema slot is
+    # unused for code generation.
+    user_template="{question}",
+)
+
+
+ALL_GENERATION_PROMPTS[HUMANEVAL_V1.version] = HUMANEVAL_V1
+
+
+_PY_FENCE = re.compile(r"```(?:python|py)?\s*\n?(.*?)\n?```", re.DOTALL | re.IGNORECASE)
+
+
+def extract_python(response_text: str) -> str:
+    """Return Python code extracted from the model's response.
+
+    Strips markdown fences (```python ... ``` or bare ``` blocks) and
+    returns the inner block; otherwise returns the response stripped.
+    Empty / whitespace-only responses become ``""`` so the metric's
+    error path classifies them cleanly rather than the sandbox erroring
+    on a missing function definition.
+    """
+    if not response_text or not response_text.strip():
+        return ""
+    text = response_text.strip()
+    fence = _PY_FENCE.search(text)
+    if fence:
+        return fence.group(1).strip()
+    return text

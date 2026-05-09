@@ -76,8 +76,13 @@ class ModelMetricSummary(BaseModel):
 
 
 def is_binary_metric(metric_name: str) -> bool:
-    """Whether a metric name produces strictly 0/1 scores per example."""
-    return metric_name in {"execution_accuracy", "exact_set_match"}
+    """Whether a metric name produces strictly 0/1 scores per example.
+
+    Binary metrics get Wilson-score CIs at small n and McNemar (not
+    paired bootstrap) when comparing two models. Adding a new binary
+    metric here is the registration step that flips both behaviours.
+    """
+    return metric_name in {"execution_accuracy", "exact_set_match", "pass_rate"}
 
 
 def summarize_model_metric(

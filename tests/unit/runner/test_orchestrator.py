@@ -42,14 +42,14 @@ def _example(
     *,
     id: str = "tiny_e1",
     question: str = "How many users?",
-    gold_sql: str = "SELECT count(*) FROM users",
+    gold: str = "SELECT count(*) FROM users",
 ) -> _UniformExample:
     return _UniformExample(
         id=id,
         dataset_name="spider",
         db_id="tiny",
         question=question,
-        gold_sql=gold_sql,
+        gold=gold,
         db_path=_FIXTURE_DB,
     )
 
@@ -97,7 +97,7 @@ async def test_results_are_sorted_by_model_then_example_id() -> None:
 
 @pytest.mark.fast
 async def test_correct_prediction_scores_one_on_ea() -> None:
-    examples = [_example(id="e1", gold_sql="SELECT count(*) FROM users")]
+    examples = [_example(id="e1", gold="SELECT count(*) FROM users")]
     cfg = _config(metrics=["execution_accuracy"])
     orch = Orchestrator(
         cfg,
@@ -114,7 +114,7 @@ async def test_wrong_prediction_scores_zero_on_ea() -> None:
     # Gold returns 3 rows; predicted returns a single scalar. The result
     # sets are unambiguously different (different column counts and row
     # counts), so EA must be 0 regardless of the column-name caveat.
-    examples = [_example(id="e1", gold_sql="SELECT id FROM users")]
+    examples = [_example(id="e1", gold="SELECT id FROM users")]
     cfg = _config(metrics=["execution_accuracy"])
     orch = Orchestrator(
         cfg,
@@ -128,8 +128,8 @@ async def test_wrong_prediction_scores_zero_on_ea() -> None:
 
 @pytest.mark.fast
 async def test_per_question_canned_responses() -> None:
-    e1 = _example(id="e1", question="Q1", gold_sql="SELECT 1")
-    e2 = _example(id="e2", question="Q2", gold_sql="SELECT 2")
+    e1 = _example(id="e1", question="Q1", gold="SELECT 1")
+    e2 = _example(id="e2", question="Q2", gold="SELECT 2")
     cfg = _config(metrics=["exact_set_match"])
     adapter = MockAdapter(
         responses_by_question={"Q1": "SELECT 1", "Q2": "SELECT_WRONG 2"},
@@ -143,7 +143,7 @@ async def test_per_question_canned_responses() -> None:
 
 @pytest.mark.fast
 async def test_extract_sql_strips_fences_in_results() -> None:
-    examples = [_example(id="e1", gold_sql="SELECT count(*) FROM users")]
+    examples = [_example(id="e1", gold="SELECT count(*) FROM users")]
     cfg = _config(metrics=["execution_accuracy"])
     orch = Orchestrator(
         cfg,
@@ -151,7 +151,7 @@ async def test_extract_sql_strips_fences_in_results() -> None:
         examples=examples,
     )
     [result] = await orch.run()
-    assert result.predicted_sql == "SELECT count(*) FROM users"
+    assert result.prediction == "SELECT count(*) FROM users"
     assert "```" in result.raw_response  # raw is preserved
     assert result.metric_scores["execution_accuracy"] == 1.0
 
@@ -242,7 +242,7 @@ async def test_judges_invoked_when_configured() -> None:
                 reasoning="stub",
             )
 
-    examples = [_example(id="e1", gold_sql="SELECT count(*) FROM users")]
+    examples = [_example(id="e1", gold="SELECT count(*) FROM users")]
     cfg = _config(judges=["whatever:rubric.v1"], metrics=["execution_accuracy"])
     orch = Orchestrator(
         cfg,
@@ -258,7 +258,7 @@ async def test_judges_invoked_when_configured() -> None:
 
 @pytest.mark.fast
 async def test_metric_details_persist_into_result() -> None:
-    examples = [_example(id="e1", gold_sql="SELECT count(*) FROM users")]
+    examples = [_example(id="e1", gold="SELECT count(*) FROM users")]
     cfg = _config(metrics=["execution_accuracy", "exact_set_match"])
     orch = Orchestrator(
         cfg,
@@ -268,3 +268,98 @@ async def test_metric_details_persist_into_result() -> None:
     [result] = await orch.run()
     assert "error_class" in result.metric_details["execution_accuracy"]
     assert "predicted_canonical" in result.metric_details["exact_set_match"]
+
+
+@pytest.mark.fast
+async def test_humaneval_branch_runs_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    """End-to-end HumanEval smoke: a mock adapter that returns the
+    canonical solution should produce pass_rate=1.0. Exercises the
+    non-SQL branch of the orchestrator: no schema, extract_python,
+    no judges, ctx populated from task_data."""
+    from evalforge.runner.config import RunConfig
+    from evalforge.runner.mock import MockAdapter
+    from evalforge.runner.orchestrator import Orchestrator, _UniformExample
+
+    # The "gold" candidate code that solves the canonical add-task.
+    gold_code = "def add(a, b):\n    return a + b\n"
+    test_code = (
+        "def check(candidate):\n"
+        "    assert candidate(1, 2) == 3\n"
+        "    assert candidate(0, 0) == 0\n"
+        "check(add)\n"
+    )
+
+    examples = [
+        _UniformExample(
+            id="HumanEval/0",
+            dataset_name="humaneval",
+            db_id="HumanEval/0",
+            question='def add(a, b):\n    """Return a + b."""\n',
+            gold=gold_code,
+            db_path=None,
+            task_data={"test_code": test_code, "entry_point": "add"},
+        )
+    ]
+    cfg = RunConfig(
+        name="he-smoke",
+        dataset="humaneval",
+        models=["m1"],
+        metrics=["pass_rate"],
+        prompt_version="humaneval.v1",
+        mlflow={"enabled": False},
+    )
+    orch = Orchestrator(
+        cfg,
+        adapter_factory=lambda _m: MockAdapter(text=gold_code),
+        examples=examples,
+    )
+    [result] = await orch.run()
+    assert result.metric_scores["pass_rate"] == 1.0
+    assert result.dataset_name == "humaneval"
+    assert result.prediction.strip() == gold_code.strip()
+    # No judges configured + non-SQL domain -> no verdicts.
+    assert result.judge_verdicts == []
+
+
+@pytest.mark.fast
+async def test_humaneval_strips_python_code_fence_in_extraction() -> None:
+    """LLMs commonly wrap Python in ```python fences; extract_python
+    must strip them before the sandbox tries to exec the snippet."""
+    from evalforge.runner.config import RunConfig
+    from evalforge.runner.mock import MockAdapter
+    from evalforge.runner.orchestrator import Orchestrator, _UniformExample
+
+    fenced = "```python\ndef add(a, b):\n    return a + b\n```"
+    examples = [
+        _UniformExample(
+            id="HumanEval/0",
+            dataset_name="humaneval",
+            db_id="HumanEval/0",
+            question="def add(a, b):\n    pass\n",
+            gold="def add(a, b):\n    return a + b\n",
+            db_path=None,
+            task_data={
+                "test_code": "assert add(1, 2) == 3\n",
+                "entry_point": "add",
+            },
+        )
+    ]
+    cfg = RunConfig(
+        name="he-fence",
+        dataset="humaneval",
+        models=["m1"],
+        metrics=["pass_rate"],
+        prompt_version="humaneval.v1",
+        mlflow={"enabled": False},
+    )
+    orch = Orchestrator(
+        cfg,
+        adapter_factory=lambda _m: MockAdapter(text=fenced),
+        examples=examples,
+    )
+    [result] = await orch.run()
+    assert result.metric_scores["pass_rate"] == 1.0
+    # The fence is gone in the persisted prediction.
+    assert "```" not in result.prediction
+    # The raw response is preserved for the dashboard's drill-down.
+    assert "```" in result.raw_response

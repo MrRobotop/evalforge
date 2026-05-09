@@ -22,7 +22,8 @@ aggregator to slice failures by category without re-running the queries:
 
 from __future__ import annotations
 
-from pathlib import Path
+from collections.abc import Mapping
+from typing import Any
 
 from evalforge.execution import QueryResult, execute, results_equivalent
 from evalforge.metrics.base import MetricResult
@@ -54,20 +55,26 @@ class ExecutionAccuracyMetric:
     def __init__(self, *, timeout_s: float = 30.0) -> None:
         self._timeout_s = timeout_s
 
-    def __call__(self, predicted_sql: str, gold_sql: str, db_path: str | Path) -> MetricResult:
+    def __call__(
+        self,
+        prediction: str,
+        gold: str,
+        ctx: Mapping[str, Any],
+    ) -> MetricResult:
         """Execute both queries and score 1.0 iff their result sets are equivalent."""
-        pred = execute(db_path, predicted_sql, timeout_s=self._timeout_s)
-        gold = execute(db_path, gold_sql, timeout_s=self._timeout_s)
-        report = results_equivalent(pred, gold, gold_sql=gold_sql)
+        db_path = ctx["db_path"]
+        pred_run = execute(db_path, prediction, timeout_s=self._timeout_s)
+        gold_run = execute(db_path, gold, timeout_s=self._timeout_s)
+        report = results_equivalent(pred_run, gold_run, gold_sql=gold)
         score = 1.0 if report.equivalent else 0.0
         details = {
-            "error_class": _classify(pred, gold, report.equivalent),
-            "predicted_error": pred.error,
-            "gold_error": gold.error,
-            "predicted_timed_out": pred.timed_out,
-            "gold_timed_out": gold.timed_out,
-            "predicted_latency_ms": pred.elapsed_ms,
-            "gold_latency_ms": gold.elapsed_ms,
+            "error_class": _classify(pred_run, gold_run, report.equivalent),
+            "predicted_error": pred_run.error,
+            "gold_error": gold_run.error,
+            "predicted_timed_out": pred_run.timed_out,
+            "gold_timed_out": gold_run.timed_out,
+            "predicted_latency_ms": pred_run.elapsed_ms,
+            "gold_latency_ms": gold_run.elapsed_ms,
             "equivalence_reason": report.reason,
         }
         return MetricResult(score=score, details=details)
