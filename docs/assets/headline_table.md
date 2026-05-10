@@ -1,9 +1,5 @@
 | Model | Metric | Mean | 95% CI | n | Method |
 |---|---|---:|---|---:|---|
-| `<model-id>` | execution_accuracy | _pending_ | _pending_ | _pending_ | _pending_ |
-| `<model-id>` | execution_accuracy | _pending_ | _pending_ | _pending_ | _pending_ |
-| `<model-id>` | execution_accuracy | _pending_ | _pending_ | _pending_ | _pending_ |
-| `<model-id>` | execution_accuracy | _pending_ | _pending_ | _pending_ | _pending_ |
-| `<model-id>` | execution_accuracy | _pending_ | _pending_ | _pending_ | _pending_ |
-
-_Run `uv run python scripts/render_readme_assets.py --results <path>` to populate._
+| `claude-sonnet-4-6` | execution_accuracy | 0.450 | [0.350, 0.550] | 100 | percentile_bootstrap |
+| `claude-haiku-4-5-20251001` | execution_accuracy | 0.440 | [0.340, 0.540] | 100 | percentile_bootstrap |
+| `groq/llama-3.3-70b-versatile` | execution_accuracy | 0.360 | [0.270, 0.460] | 100 | percentile_bootstrap |

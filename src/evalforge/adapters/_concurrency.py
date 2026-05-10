@@ -13,7 +13,10 @@ import asyncio
 _DEFAULT_LIMITS: dict[str, int] = {
     "openai": 8,
     "anthropic": 4,
-    "groq": 8,
+    # Groq's free tier ceiling is 12k tokens-per-minute; Spider prompts are
+    # ~800-1000 tokens each so anything above 1 concurrent call quickly
+    # busts the bucket. Bump this if you have a paid Dev-tier key.
+    "groq": 1,
     "ollama": 2,
     "unknown": 4,
 }

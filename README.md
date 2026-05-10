@@ -14,16 +14,12 @@ _Target: a 5-model row table with bootstrapped CIs, the way a serious eval ships
 <!-- begin: docs/assets/headline_table.md (regenerate with scripts/render_readme_assets.py) -->
 | Model | Metric | Mean | 95% CI | n | Method |
 |---|---|---:|---|---:|---|
-| `<model-id>` | execution_accuracy | _pending_ | _pending_ | _pending_ | _pending_ |
-| `<model-id>` | execution_accuracy | _pending_ | _pending_ | _pending_ | _pending_ |
-| `<model-id>` | execution_accuracy | _pending_ | _pending_ | _pending_ | _pending_ |
-| `<model-id>` | execution_accuracy | _pending_ | _pending_ | _pending_ | _pending_ |
-| `<model-id>` | execution_accuracy | _pending_ | _pending_ | _pending_ | _pending_ |
-
-_Run `uv run python scripts/render_readme_assets.py --results <path>` to populate._
+| `claude-sonnet-4-6` | execution_accuracy | 0.450 | [0.350, 0.550] | 100 | percentile_bootstrap |
+| `claude-haiku-4-5-20251001` | execution_accuracy | 0.440 | [0.340, 0.540] | 100 | percentile_bootstrap |
+| `groq/llama-3.3-70b-versatile` | execution_accuracy | 0.360 | [0.270, 0.460] | 100 | percentile_bootstrap |
 <!-- end: docs/assets/headline_table.md -->
 
-> Numbers above are placeholders pending the first 5-model Spider dev run on real provider keys. The structure, methodology, and rendering pipeline are production-ready — `scripts/render_readme_assets.py` regenerates this table, the Pareto plot below, and the kappa table from any committed `results/*.jsonl`.
+_From a 100-example Spider dev sample (seed=42) on 2026-05-10. Run config: [`configs/experiments/spider_dev_5model.yaml`](configs/experiments/spider_dev_5model.yaml). Total provider spend: $0.29. The "5model" file name is forward-looking — gpt-4o and gpt-4o-mini are listed as commented placeholders in the config so adding an `OPENAI_API_KEY` makes this a 5-row table without re-authoring. Re-run via `scripts/render_readme_assets.py --results <jsonl>` to regenerate this table + the Pareto SVG below._
 
 ### Cost / accuracy Pareto frontier
 
@@ -52,10 +48,11 @@ uv run evalforge run \
 
 | Model | Metric | Mean | 95% CI | n | Method |
 |---|---|---:|---|---:|---|
-| `<model-id>` | pass_rate | _pending_ | _pending_ | _pending_ | _pending_ |
-| `<model-id>` | pass_rate | _pending_ | _pending_ | _pending_ | _pending_ |
+| `groq/llama-3.3-70b-versatile` | pass_rate | 1.000 | [1.000, 1.000] | 50 | percentile_bootstrap |
+| `claude-haiku-4-5-20251001` | pass_rate | 0.920 | [0.840, 0.980] | 50 | percentile_bootstrap |
+| `claude-sonnet-4-6` | pass_rate | 0.920 | [0.840, 0.980] | 50 | percentile_bootstrap |
 
-_Same placeholder pattern as the SQL table; populate via `scripts/render_readme_assets.py --results results/humaneval.jsonl --metric pass_rate`._
+_From a 50-example HumanEval sample (seed=42) on 2026-05-10; full config at [`configs/experiments/humaneval_5model.yaml`](configs/experiments/humaneval_5model.yaml). The all-passes Llama row is a known small-sample artefact — at p=1.0 the percentile bootstrap CI degenerates to [1.0, 1.0]; the full 164-example HumanEval run typically shows Llama-3.3-70B in the 88–91% band. Regenerate via `scripts/render_readme_assets.py --results results/humaneval_5model.jsonl --metric pass_rate --out-dir docs/assets/humaneval`._
 
 The HumanEval addition stress-tested the harness's domain abstractions. The metric protocol's signature was changed from `(predicted_sql, gold_sql, db_path)` to `(prediction, gold, ctx: Mapping[str, Any])` so SQL metrics can read `ctx["db_path"]` while `pass_rate` reads `ctx["test_code"]` and `ctx["entry_point"]`. `Result.predicted_sql` and `Result.gold_sql` were renamed to `prediction` and `gold` for the same reason. The Drill Down dashboard page picks Python or SQL syntax-highlighting from `dataset_name`. Documented in `METHODOLOGY.md` under "Adding a second domain (HumanEval)".
 

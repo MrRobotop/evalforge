@@ -21,10 +21,10 @@ from pathlib import Path
 
 import click
 
-_SPIDER_REPO_CANDIDATES = ["xlangai/spider"]
+_SPIDER_REPO_CANDIDATES = ["premai-io/spider"]
 _GATED_INSTRUCTIONS = (
     "Spider is gated on HuggingFace.\n"
-    "  1. Visit https://huggingface.co/datasets/xlangai/spider and accept the terms.\n"
+    "  1. Visit https://huggingface.co/datasets/premai-io/spider and accept the terms.\n"
     "  2. Run `huggingface-cli login` (or set HF_TOKEN in your environment).\n"
     "  3. Re-run this script."
 )
@@ -98,6 +98,13 @@ def spider(data_root: Path | None) -> None:
                 repo_type="dataset",
                 local_dir=str(target),
             )
+            # premai-io/spider ships the dev split as validation.json next to
+            # the SQLite databases under database/<db_id>/<db_id>.sqlite.
+            # The loader expects dev.json, so copy it across (idempotent).
+            validation_json = target / "validation.json"
+            dev_json = target / "dev.json"
+            if validation_json.exists() and not dev_json.exists():
+                dev_json.write_bytes(validation_json.read_bytes())
             click.echo(f"Done. Recommended next step: dvc add {target}")
             return
         except (GatedRepoError, RepositoryNotFoundError) as e:

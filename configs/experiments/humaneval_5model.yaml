@@ -1,0 +1,25 @@
+# HumanEval headline run (Part 3 of RUNBOOK).
+# 3-model variant of the shipped humaneval.yaml; mirrors spider_dev_5model.yaml.
+# Add gpt-4o / gpt-4o-mini back under `models:` if/when an OPENAI_API_KEY is
+# available. Estimated cost at 50 examples x 3 models: ~$0.10.
+name: humaneval_5model
+seed: 42
+sample_size: 50
+dataset: humaneval
+models:
+  - claude-haiku-4-5-20251001
+  - claude-sonnet-4-6
+  - groq/llama-3.3-70b-versatile
+  # Uncomment when an OPENAI_API_KEY is available to regenerate as a true
+  # 5-model table.
+  # - gpt-4o
+  # - gpt-4o-mini
+prompt_version: humaneval.v1
+metrics:
+  - pass_rate
+judges: []
+timeout_s: 10.0
+mlflow:
+  enabled: true
+  tracking_uri: ./mlruns
+  experiment: humaneval

@@ -5,6 +5,14 @@ All notable changes to this project will be documented here. Format follows [Kee
 ## [Unreleased]
 
 ### Added
+- Phase 13 — Go-live headline numbers: first real provider runs (Anthropic + Groq) populating the README's Spider dev and HumanEval tables with real means and bootstrapped 95% CIs. New committed configs `configs/experiments/spider_dev_5model.yaml` and `configs/experiments/humaneval_5model.yaml`; new committed regression-gate baselines `baselines/spider_dev.jsonl` (3 models × 100 Spider examples) and `baselines/humaneval.jsonl` (3 models × 50 HumanEval examples). Total provider spend on the go-live: ~$0.46.
+- `docs/RUNBOOK.md` — six-part go-live procedure covering preflight, smoke test, headline runs, judge calibration, and CI watch.
+
+### Fixed
+- `scripts/download_data.py spider` now fetches `premai-io/spider` (which ships the `database/<db_id>/<db_id>.sqlite` files the loader expects) instead of `xlangai/spider` (parquet-only). The script also copies `validation.json` to `dev.json` after download so the loader's expected path resolves.
+- Lowered the default Groq concurrency from 8 to 1 in `src/evalforge/adapters/_concurrency.py`. The free tier's 12k tokens-per-minute ceiling can't sustain higher under Spider-sized prompts; the override mechanism still lets paid Dev-tier users bump it back up.
+
+### Added
 - SQL execution sandbox (`src/evalforge/execution/sandbox.py`) running Spider/BIRD-style queries against attached SQLite via DuckDB, with per-query timeouts enforced by a watchdog calling `connection.interrupt()`.
 - Result-equivalence comparator (`src/evalforge/execution/compare.py`) with documented equivalence relation: error-aware short-circuits, strict column-name positional matching, multiset row comparison by canonical sort key, top-level `ORDER BY` detection via sqlparse, NULL/bool/numeric-tolerance/string-case cell rules.
 - Hypothesis properties (`tests/property/test_compare_properties.py`) covering reflexivity, symmetry, and multiset-invariance.

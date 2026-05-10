@@ -1,0 +1,28 @@
+# Headline run for the README's results-first table.
+# Originally designed for 5 models; the user's go-live had only Anthropic +
+# Groq keys, so this ships as a 3-model run. Add gpt-4o / gpt-4o-mini back
+# under `models:` if/when an OPENAI_API_KEY is available.
+# Estimated cost at 100 examples x 3 models: ~$0.45 (Sonnet is the long pole).
+name: spider_dev_5model
+seed: 42
+sample_size: 100
+dataset: spider
+models:
+  - claude-haiku-4-5-20251001
+  - claude-sonnet-4-6
+  - groq/llama-3.3-70b-versatile
+  # Uncomment when an OPENAI_API_KEY is available to regenerate as a true
+  # 5-model table; pricing for both is already in pricing.yaml.
+  # - gpt-4o
+  # - gpt-4o-mini
+prompt_version: generation.v1
+metrics:
+  - execution_accuracy
+  - exact_set_match
+  - component_match
+judges: []
+timeout_s: 30.0
+mlflow:
+  enabled: true
+  tracking_uri: ./mlruns
+  experiment: text-to-sql
