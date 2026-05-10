@@ -41,7 +41,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/rishabhpatil/evalforge"
+Homepage = "https://github.com/MrRobotop/evalforge"
 
 [project.scripts]
 evalforge = "evalforge.cli:cli"

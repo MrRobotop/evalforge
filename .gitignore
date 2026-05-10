@@ -43,3 +43,9 @@ data/bird/
 .claude/settings.local.json
 
 .cache/evalforge/
+
+# Internal build/agent scaffolding — kept on disk for the maintainer,
+# never published.
+CLAUDE.md
+Prompts.md
+prompts-readme.md

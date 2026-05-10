@@ -57,4 +57,4 @@ A portfolio post that doesn't tell you what's broken is marketing. Here's what i
 
 `evalforge` is the eval harness I'd want on call for a model rollout: every number has a CI, every CI has a method label, every comparison is paired, every judge is calibrated, and every PR runs the regression gate before the merge button is clickable.
 
-If that resonates — if you've felt the gap between "demo eval" and "production eval" and want a project that takes that gap seriously — the code is at [github.com/rishabhpatil/evalforge](https://github.com/rishabhpatil/evalforge). Issues and PRs welcome.
+If that resonates — if you've felt the gap between "demo eval" and "production eval" and want a project that takes that gap seriously — the code is at [github.com/MrRobotop/evalforge](https://github.com/MrRobotop/evalforge). Issues and PRs welcome.

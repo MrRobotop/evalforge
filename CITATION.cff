@@ -6,8 +6,8 @@ authors:
   - given-names: Rishabh
     family-names: Patil
     email: rishabhashokpatil@gmail.com
-repository-code: "https://github.com/rishabhpatil/evalforge"
-url: "https://github.com/rishabhpatil/evalforge"
+repository-code: "https://github.com/MrRobotop/evalforge"
+url: "https://github.com/MrRobotop/evalforge"
 abstract: >-
   evalforge is an open-source LLM evaluation harness built around three
   stacked methodologies for text-to-SQL: deterministic execution accuracy,
